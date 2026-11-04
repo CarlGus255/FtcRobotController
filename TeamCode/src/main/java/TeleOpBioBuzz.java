@@ -1,3 +1,4 @@
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
@@ -7,7 +8,7 @@ import com.bylazar.telemetry.TelemetryManager;
 import org.firstinspires.ftc.teamcode.teamcode.CSVLogger;
 
 import java.io.IOException;
-
+@Disabled
 @TeleOp
 public class TeleOpBioBuzz extends OpMode {
     TelemetryManager telemetryM;

@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.teamcode;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -12,6 +13,7 @@ import com.bylazar.telemetry.TelemetryManager;
 import java.io.IOException;
 
 @TeleOp
+@Disabled
 public class ShooterTest extends OpMode {
     DcMotorEx motor1;
     //DcMotorEx motor2;

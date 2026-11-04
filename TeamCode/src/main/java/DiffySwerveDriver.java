@@ -91,6 +91,7 @@ public class DiffySwerveDriver {
         leftPod.setTranslation(translation);
         leftPod.rotation = rotation;
     }
+    double headingZeroOffset = 0;
     double[] robotPos;
     public void updateSwerve(double deltaTime) {
         leftPod.updatePod(deltaTime);
@@ -98,8 +99,11 @@ public class DiffySwerveDriver {
         ppo.update();
         robotPos[0] = -ppo.getPosY(DistanceUnit.CM);
         robotPos[1] = -ppo.getPosX(DistanceUnit.CM);
-        robotPos[2] = ppo.getHeading(AngleUnit.DEGREES);
+        robotPos[2] = ppo.getHeading(AngleUnit.DEGREES) + headingZeroOffset;
         robotPos[3] = ppo.getHeading(UnnormalizedAngleUnit.DEGREES);
+    }
+    public void resetHeading() {
+        headingZeroOffset = - robotPos[2];
     }
     public void vectorBotRough (double angle, double power, double rotation, double angleOffset) {
         leftPod.vectorPod(angle - angleOffset, power + rotation);

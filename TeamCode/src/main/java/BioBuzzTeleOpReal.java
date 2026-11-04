@@ -1,23 +1,23 @@
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
-import com.qualcomm.robotcore.hardware.DcMotor;
-import com.qualcomm.robotcore.hardware.DcMotorEx;
-import com.qualcomm.robotcore.hardware.DcMotorSimple;
-import com.qualcomm.robotcore.hardware.DigitalChannel;
 
-import org.firstinspires.ftc.robotcore.external.navigation.UnnormalizedAngleUnit;
 import org.firstinspires.ftc.teamcode.teamcode.CSVLogger;
 
 import java.io.IOException;
 
 @TeleOp
-public class TestDiffySwerve extends OpMode {
+public class BioBuzzTeleOpReal extends OpMode {
     CSVLogger logger;
     DiffySwerveDriver swerve;
     MotorsBioBuzz motors;
     double currentTime;
+    boolean setMode;
+    double setShooter = -3600;
+    private long lastTelemetryUpdate = 0;
+    private static final long TELEMETRY_INTERVAL = 100_000_000L; // 100 ms
     @Override
     public void init() {
+        telemetry.setMsTransmissionInterval(200);
         motors = new MotorsBioBuzz();
         motors.init(hardwareMap);
         swerve = new DiffySwerveDriver();
@@ -32,8 +32,8 @@ public class TestDiffySwerve extends OpMode {
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
-        swerve.leftPod.homePod(5);
-        swerve.rightPod.homePod(5);
+        //swerve.leftPod.homePod(5);
+        //swerve.rightPod.homePod(5);
     }
 
     @Override
@@ -52,9 +52,9 @@ public class TestDiffySwerve extends OpMode {
     boolean homing;
     double deltaTime;
     double offset = 5;
-    boolean fieldCentric;
+    boolean fieldCentric = true;
     double spindexDirection = 0;
-    double hoodPos;
+    double hoodPos = -0.05;
     double intakePower;
     double indexPower;
 
@@ -70,19 +70,25 @@ public class TestDiffySwerve extends OpMode {
             fieldCentric = !fieldCentric;
         }
         motors.runSpindex(spindexDirection);
+        /*
         if (gamepad1.aWasPressed()) {
             spindexDirection *= -1;
         }
-
+         */
+        if (gamepad1.aWasPressed()) {
+            swerve.resetHeading();
+        }
         if (gamepad2.xWasPressed()) {
-            motors.runSpindexDeg(90);
+            motors.incrementSpindex(1);
         }
         if (gamepad2.yWasPressed()) {
-            motors.runSpindexDeg(-90);
+            motors.decrementSpindex(1);
         }
         if (gamepad2.bWasPressed()) {
             motors.homeSpindex();
         }
+
+
         telemetry.addData("Driving speed is", swerve.leftPod.scale);
         if (gamepad1.yWasPressed()) {
             swerve.leftPod.homePod(3);
@@ -120,24 +126,22 @@ public class TestDiffySwerve extends OpMode {
                 }
 
             }
+            /*
             if (gamepad1.leftBumperWasPressed()) {
                 offset -= 1;
             }
             if (gamepad1.rightBumperWasPressed()) {
                 offset += 1;
             }
-            telemetry.addData("Offset is", offset);
-            telemetry.addData("Left set heading is", swerve.leftPod.setHeading);
+             */
 
-            telemetry.addData("lx", swerve.lX);
-            telemetry.addData("ly", swerve.lY);
         }
 
         /**
          * PID Tune Logic
          */
-        swerve.leftPod.rotationPID.tuneConstants(gamepad1.dpadRightWasPressed(), gamepad1.dpadLeftWasPressed());
-        swerve.leftPod.rotationPID.changeMode(gamepad1.dpadUpWasPressed(), gamepad1.dpadDownWasPressed());
+        //swerve.leftPod.rotationPID.tuneConstants(gamepad1.dpadRightWasPressed(), gamepad1.dpadLeftWasPressed());
+        //swerve.leftPod.rotationPID.changeMode(gamepad1.dpadUpWasPressed(), gamepad1.dpadDownWasPressed());
         if (swerve.leftPod.rotationPID.getMode() % 4 == 0) {
             telemetry.addData("KP is", swerve.leftPod.rotationPID.getkP());
         }
@@ -168,8 +172,8 @@ public class TestDiffySwerve extends OpMode {
         motors.hood.setPosition(hoodPos);
 
         //PID Tuning
-        swerve.headingPID.tuneConstants(gamepad2.dpadRightWasPressed(), gamepad2.dpadLeftWasPressed());
-        swerve.headingPID.changeMode(gamepad2.dpadUpWasPressed(), gamepad2.dpadDownWasPressed());
+        //swerve.headingPID.tuneConstants(gamepad2.dpadRightWasPressed(), gamepad2.dpadLeftWasPressed());
+        //swerve.headingPID.changeMode(gamepad2.dpadUpWasPressed(), gamepad2.dpadDownWasPressed());
         if (swerve.headingPID.getMode() % 4 == 0) {
             telemetry.addData("KP is", swerve.headingPID.getkP());
         }
@@ -182,24 +186,12 @@ public class TestDiffySwerve extends OpMode {
         if (swerve.headingPID.getMode() % 4 == 3) {
             telemetry.addData("KF is", swerve.headingPID.getkF());
         }
-        
-        
-        telemetry.addData("Translation is", swerve.leftPod.translation);
-        telemetry.addData("Rotaiton is", swerve.leftPod.rotation);
 
-        telemetry.addData("Left Pod Heading Degrees is", swerve.leftPod.heading);
+        //telemetry.addData("Found Tape", motors.foundTape);
+        //telemetry.addData("Is Tape", motors.isTape());
+        //telemetry.addData("Is game element", motors.hasGameElement());
+        //telemetry.addData("Has pollen", motors.isPollen());
 
-
-        telemetry.addData("Robot X is", swerve.robotPos[0]);
-        telemetry.addData("Robot Y is", swerve.robotPos[1]);
-        telemetry.addData("Robot Heading is", swerve.robotPos[2]);
-        telemetry.addData("Angular Rate is", swerve.angularRate());
-
-
-        telemetry.addData("Found Tape", motors.foundTape);
-        telemetry.addData("Is Tape", motors.isTape());
-        telemetry.addData("Is game element", motors.hasGameElement());
-        telemetry.addData("Has pollen", motors.isPollen());
         /*
         telemetry.addData("Hue is", motors.csHSV[0]);
         telemetry.addData("Saturation is", motors.csHSV[1]);
@@ -213,16 +205,57 @@ public class TestDiffySwerve extends OpMode {
         /*
         telemetry.addData("Green is", motors.csValue[1]);
         telemetry.addData("Spindex Homing", motors.spindexHoming);
-        telemetry.addData("Spindex Encoder", motors.spindex.getCurrentPosition());
-        telemetry.addData("Spindex Mode", motors.spindex.getMode());
-         */
-        //telemetry.addData("Spindex set pos is", motors.spindexSetPos);
-        //telemetry.addData("Spindex run power is", motors.runPower);
 
+         */
+
+        if (gamepad2.dpadLeftWasPressed()) {
+            setMode = true;
+            setShooter -= 100;
+        }
+        if (gamepad2.dpadRightWasPressed()) {
+            setMode = true;
+            setShooter += 100;
+        }
+        if (gamepad2.left_stick_y != 0) {
+            setMode = false;
+        }
+        if (setMode) {
+            motors.runShooterRPM(setShooter);
+            telemetry.addData("Set Shooter RPM is", setShooter);
+        } else {
+            motors.runShooterRPM(gamepad2.left_stick_y * 6000);
+        }
         motors.update(getRuntime());
-        telemetry.addData("Hood Position is", motors.hood.getPosition());
+
         swerve.updateSwerve(deltaTime);
 
-        telemetry.update();
+            telemetry.addData("Robot X is", swerve.robotPos[0]);
+            telemetry.addData("Robot Y is", swerve.robotPos[1]);
+            telemetry.addData("Robot Heading is", swerve.robotPos[2]);
+            telemetry.addData("Angular Rate is", swerve.angularRate());
+
+            for (int i = 0; i<motors.cellValues.length; i++) {
+                if (motors.cellNum == i) {
+                    telemetry.addData("Selected Cell" + i + "Value is", motors.cellValues[i]);
+                } else {
+                    telemetry.addData("Cell" + i + "Value is", motors.cellValues[i]);
+                }
+            }
+
+            telemetry.addData("Spindex Encoder", motors.spindexPos);
+            //telemetry.addData("Spindex Mode", motors.spindex.getMode());
+
+            telemetry.addData("Spindex set pos is", motors.spindexSetPos);
+            telemetry.addData("Jam is", motors.jam);
+            telemetry.addData("Homing spindex", motors.spindexHoming);
+            telemetry.addData("Error is", motors.spindexError);
+            telemetry.addData("Run Mode is", motors.spindex.getMode());
+            telemetry.addData("Spindex run power is", motors.runPower);
+
+            telemetry.addData("Shooter RPM is", motors.getShooterRPM());
+            telemetry.addData("Delta Time is", deltaTime);
+
+            telemetry.update();
+
     }
 }

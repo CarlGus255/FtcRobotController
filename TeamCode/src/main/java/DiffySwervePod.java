@@ -91,8 +91,10 @@ public class DiffySwervePod {
     double heading;
     double headingGearRatio = (384.5) * (2); //Ticks per rev * belt ratio
     public void computeHeadingDegree() {
-        heading = ((topMotor.getCurrentPosition() + bottomMotor.getCurrentPosition())/(2*headingGearRatio))*360;
+        heading = ((topMotorPos + bottomMotorPos)/(2*headingGearRatio))*360;
     }
+    double topMotorPos;
+    double bottomMotorPos;
     double setHeading;
     public void setHeading(double setHeadingValue) {
         setHeading = setHeadingValue;
@@ -154,6 +156,8 @@ public class DiffySwervePod {
     double homingError;
     double headingError;
     public void updatePod(double deltaTime) {
+        bottomMotorPos = bottomMotor.getCurrentPosition();
+        topMotorPos = topMotor.getCurrentPosition();
         computeHeadingDegree();
         headingError = setHeading - heading;
 
@@ -283,10 +287,10 @@ public class DiffySwervePod {
             translation = requestedTranslation;
         }
     }
-    // Tracks which wheel direction is currently selected
+    //tracks which wheel direction is currently selected
     boolean optimizedReversed = false;
 
-    // Prevents rapid switching when both choices are nearly equal
+    //prevents rapid switching when both choices are nearly equal
     double optimizationHysteresis = 5; // degrees
 
     private double normalize360(double angle) {

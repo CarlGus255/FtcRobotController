@@ -8,7 +8,9 @@ import com.qualcomm.robotcore.hardware.DigitalChannel;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.robotcore.external.hardware.camera.CameraName;
+import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.teamcode.teamcode.PIDFImplement;
+import org.firstinspires.ftc.teamcode.teamcode.TimerImplement;
 import org.firstinspires.ftc.vision.VisionPortal;
 import org.firstinspires.ftc.vision.apriltag.AprilTagGameDatabase;
 import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
@@ -37,7 +39,8 @@ public class MotorsBioBuzz {
     ColorSensor spindexColor;
 
     Servo hood;
-
+    TimerImplement spindexStallTimer;
+    TimerImplement spindexValueTimer;
 
     public void init (HardwareMap hwMap) {
 
@@ -52,7 +55,10 @@ public class MotorsBioBuzz {
 
         turretPID = new PIDFImplement();
         turretPID.setConstants(0.1, 0, 0, 0, 0.1, 0.001);
-        
+
+        spindexStallTimer = new TimerImplement();
+        spindexValueTimer = new TimerImplement();
+
         shooter = hwMap.get(DcMotorEx.class, "shooter");
         turret = hwMap.get(DcMotorEx.class, "turret");
         spindex = hwMap.get(DcMotorEx.class, "indexer");
@@ -78,14 +84,15 @@ public class MotorsBioBuzz {
 
         csHSV = new float[3];
         csValue = new int[3];
-    }
 
+    }
+    double spindexPos;
 
     //Color Sensor Thresholds - H, S, V, % Confidence H, % Confidence S, % Confidence V
     double[] pollenRangeHSV  = {52.0, 0.554, 0.900, 0.05, 0.10, 0.40};
     double[] blueNectarRangeHSV = {209.5, 0.646, 0.227, 0.05, 0.15, 0.10};
     double[] redNectarRangeHSV = {4.0, 0.57, 0.360, 0.05, 0.15, 0.15};
-    double[] homingTapeRangeHSV = {52.5, 0.138, 0.278, 0.05, 0.10, 0.10};
+    double[] homingTapeRangeHSV = {52.5, 0.138, 0.278, 0.10, 0.10, 0.10};
     //Store cell values - 0 -> nothing, 1 -> pollen, 2 -> red Nectar, 3 -> blue Nectar
     int[] cellValues = {0, 0, 0, 0};
     int cellNum = 0;
@@ -93,11 +100,12 @@ public class MotorsBioBuzz {
     boolean spindexHoming;
 
     public void homeSpindex() {
-        spindex.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         spindexHoming = true;
+        spindexZereod = false;
+        runPower = spindexHomingPower;
     }
 
-    double spindexHomingPower = 0.2;
+    double spindexHomingPower = 0.1;
     boolean foundTape;
     int[] csValue;
     float[] csHSV;
@@ -139,18 +147,6 @@ public class MotorsBioBuzz {
 
         //Color.RGBToHSV(csValue[0], csValue[1], csValue[2], csHSV);
     }
-    /*
-    boolean colorSensorFoundTape() {
-        computeCSHSVValues();
-        if (35 < csHSV[0] && csHSV[0] < 50) {
-            foundTape = true;
-        } else {
-            foundTape = false;
-        }
-        return foundTape;
-    }
-
-     */
     double ticksPerRev = 537.7 * 14/10;
 
     public void setSpindexDeg(double pos) {
@@ -161,66 +157,139 @@ public class MotorsBioBuzz {
     public void runSpindexDeg(double inc) {
         spindexSetPosDeg += inc;
     }
-    boolean switching;
     boolean spindexZereod;
     double spindexError;
-    int spindexState;
+    boolean justReachedPos;
+    double jamPower;
+    double extraSpindex;
+    boolean windBack;
     public void updateSpindex() {
-        if (spindexHoming) {
-            computeCSHSVValues();
-            if (spindex.getMode() == DcMotor.RunMode.RUN_TO_POSITION) {
+        //Updates
+        spindexPos = spindex.getCurrentPosition();
+
+        //Correct modes
+        if (runPower != 0 || (spindexHoming && !spindexZereod) || jam) {
+            if (spindex.getMode() != DcMotor.RunMode.RUN_USING_ENCODER) {
                 spindex.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
             }
-            spindex.setPower(spindexHomingPower);
-            if (isTape()) {
-                spindex.setPower(0);
+        } else {
+            if (spindex.getMode() != DcMotor.RunMode.RUN_TO_POSITION) {
+                spindex.setMode(DcMotor.RunMode.RUN_TO_POSITION);
+            }
+        }
+        if (jam) {
+            if (spindex.getZeroPowerBehavior() == DcMotor.ZeroPowerBehavior.FLOAT) {
+                spindex.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+            }
+        } else {
+            if (spindex.getZeroPowerBehavior() == DcMotor.ZeroPowerBehavior.BRAKE) {
+                spindex.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+            }
+        }
+
+        //Homing sequence
+        if (spindexHoming && !spindexZereod) {
+            //Read Color sensor
+            computeCSHSVValues();
+            //Make sure power is set
+            runPower = spindexHomingPower;
+            //Homing Conditions
+            if (isTape() && !spindexZereod) {
                 spindexSetPosDeg = 0;
+                spindexSetPos = 0;
                 spindex.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
                 spindex.setMode(DcMotor.RunMode.RUN_TO_POSITION);
                 runSpindexDeg(45);
                 //spindexHoming = false;
                 spindexZereod = true;
-                cellNum = 0;
-            }
-            if (spindexZereod) {
-                spindexError = Math.abs(spindex.getCurrentPosition() - spindexSetPos);
-                if (cellNum <= 3) {
-                    if (spindexError <= 20) {
-                        readCell();
-                        incrementSpindex(1);
-                    }
-                }
+                cellNumRaw = 0;
+                runPower = 0;
             }
         }
-        else if (runPower != 0){
-            if (spindex.getMode() == DcMotor.RunMode.RUN_TO_POSITION) {
-                spindex.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        else if (spindexHoming && spindexZereod) {
+            //After finding position and before homing is finished
+
+
+            //Search all the cells
+            if (cellNumRaw <= 3) {
+                if (spindexError <= 5) {
+                    spindex.setPower(0.4);
+                    incrementSpindex(1);
+                }
+            } else {
+                //End sequence
+                spindex.setPower(0);
+                spindexHoming = false;
             }
+        } else if (runPower != 0) {
             spindex.setPower(runPower);
         } else {
-            //Make sure correct mode is set
-            if (spindex.getMode() == DcMotor.RunMode.RUN_USING_ENCODER) {
-                spindex.setMode(DcMotor.RunMode.RUN_TO_POSITION);
-            }
+            //Run the spindex
             //Auto rotate when pollen in current slot
             /*
-            if (Math.abs(spindex.getCurrentPosition() - spindexSetPos) < 20) {
+            if (spindexError) < 20) {
                 if (isPollen() && !switching) {
                     runSpindexDeg(90);
                 }
             }
              */
-            //Set the spindex
-            setSpindexDeg(spindexSetPosDeg);
-            //Fight stalls
-            if (Math.abs(spindex.getCurrentPosition() - spindexSetPos) < 20) {
-                spindex.setPower(0);
+            if (windBack) {
+                extraSpindex = 20;
             } else {
-                spindex.setPower(0.9);
+                extraSpindex = 0;
             }
 
+            //Spindex in Range
+            if (spindexError < 5) {
+                jam = false;
+                spindex.setPower(0);
+                if (justReachedPos) {
+                    justReachedPos = false;
+                    if (forward) {
+                        readCell();
+                    }
+                }
+                if (windBack) {
+                    windBack = false;
+                }
+            } else {
+                //Not in range, jam detection
+                spindexStallTimer.setTimer(currentTime, 1);
+                jam = !forward && spindexStallTimer.timeMet && spindexError > 20;
+                if (forward) intake.setPower(0.9); else intake.setPower(0.5);
+                if (jam) {
+                    //When it jams, oscillate power
+                    jamPower = ((Math.sin(currentTime * 6.28 * 1.5) - 0.4)*2);
+                    if (spindexSetPos > spindexPos + 50) {
+                        jamPower = -Math.abs(runPower);
+                    }
+                    if (spindexPos < spindexSetPos + 40) {
+                        jam = false;
+                        jamPower = 0;
+                        spindex.setPower(0);
+                        spindexStallTimer.resetTimer();
+                    }
+                    spindex.setPower(jamPower);
+                } else {
+                    //Faster for outake, slower for intake for more reliability
+                    runPower = 0;
+                    if (forward) {
+                        spindex.setPower(0.4);
+                    } else {
+                        spindex.setPower(0.9);
+                    }
+                    setSpindexDeg(spindexSetPosDeg + extraSpindex);
+                }
+            }
         }
+
+
+
+        //Update error after pos is set
+        spindexError = Math.abs(spindexPos - spindexSetPos);
     }
+    boolean jam = false;
+    boolean forward;
     public void readCell() {
         computeCSHSVValues();
         // 0 is nothing, 1 is pollen, 2 is red nectar, 3 is blue nectar
@@ -233,6 +302,9 @@ public class MotorsBioBuzz {
         } else {
             cellValues[cellNum] = 0;
         }
+    }
+    public int getCurrentCell() {
+        return cellValues[cellNum];
     }
     double runPower;
     public void runSpindex(double power) {
@@ -254,17 +326,32 @@ public class MotorsBioBuzz {
         return inRangeHSV(homingTapeRangeHSV, csHSV);
     }
     public void incrementSpindex(int numInc) {
+        forward = true;
+        readCell();
+        justReachedPos = true;
         runSpindexDeg(90 * numInc);
-        cellNum += 1;
+        changeCellNum(numInc);
+        spindexStallTimer.resetTimer();
     }
-    public void decrementSpindex() {
-        runSpindexDeg(-90);
-        cellNum -= 1;
+    int cellNumRaw;
+    public void changeCellNum(int change) {
+        cellNumRaw += change;
+        cellNum = cellNumRaw%4;
+    }
+    public void decrementSpindex(int numDec) {
+        //readCell();
+        forward = false;
+        justReachedPos = true;
+        runSpindexDeg(-90 * numDec);
+        changeCellNum(-numDec);
+        spindexStallTimer.resetTimer();
+        windBack = true;
     }
     public int cyclesTillNext(int gameElement) {
         int rotationsTillNext = 5;
         for (int i = 0; i < cellValues.length; i++) {
-            if (cellValues[cellNum + i] == gameElement && i < rotationsTillNext) {
+            int index = (cellNum + i) % cellValues.length;
+            if (cellValues[index] == gameElement && i < rotationsTillNext) {
                 rotationsTillNext = i;
             }
         }
@@ -287,195 +374,26 @@ public class MotorsBioBuzz {
             return true;
         }
     }
-    /*
-    public void updateSpindexPower() {
-        computeSpidnexError();
-        if (isHoming) {
-            isPressed = indexHomingSwitch.isPressed();
-            if (!hasHomed && !isPressed) {
-                spindex.setPower(homingPower);
-            }
-            if (!hasHomed && isPressed) {
-                spindex.setPower(0);
-                hasHomed = true;
-                isHoming = false;
-                intake.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
-                intake.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-            }
-        }
-        if (autoSpin) {
-            if (!doneSpin) {
-                if (!searchedSpin) {
-                    incrementSpindex(nextDesiredIncrements);
-                    searchedSpin = true;
-                }
-                if (searchedSpin && spindexInRange()) {
-                    doneSpin = true;
-                }
-            }
-            if (doneSpin && notEmpty) {
-                incrementSpindex((-1));
-                autoSpin = false;
-            } else if (doneSpin && !notEmpty) {
-                autoSpin = false;
-            }
-        }
-        if (!isHoming) {
-            spindex.setPower(spindexPID.PIDFOutPut(spindexError, deltaTime)/8192);
+    public void intakeMode (double intakePower) {
+        boolean intakeMode = intakePower != 0;
+        boolean empty = hasEmpty();
+        if (intakeMode && empty) {
+            intake.setPower(intakePower);
+        } else if (intakeMode && !hasEmpty()) {
+            intake.setPower(0);
         }
     }
-
-     */
-    boolean notEmpty;
-    int nextDesiredIncrements;
-    boolean autoSpin;
-    boolean hasHomed;
-    boolean isHoming;
-    double homingPower = -1;
-    boolean isPressed;
-    /*
-    public void homeSpindex() {
-        hasHomed = false;
-        isHoming = true;
+    public void runShooterRPM (double RPM) {
+        shooter.setVelocity(RPM * ((double) 28 /60));
     }
-
-     */
-    //final public float[][] cellsHSV = new float[4][3];
-    /*
-    public void readColorSensors () {
-        Color.RGBToHSV(cs1.red() * 255, cs1.green() * 255, cs1.blue() * 255, cellsHSV[0]);
-        Color.RGBToHSV(cs2.red() * 255, cs2.green() * 255, cs2.blue() * 255, cellsHSV[1]);
-        Color.RGBToHSV(cs3.red() * 255, cs3.green() * 255, cs3.blue() * 255, cellsHSV[2]);
-        Color.RGBToHSV(cs4.red() * 255, cs4.green() * 255, cs4.blue() * 255, cellsHSV[3]);
-    }
-
-
-    double[] pollenHueRange = new double[2];
-    public void setHueRange() {
-        pollenHueRange[0] = 40;
-        pollenHueRange[1] = 80;
-        nectarRangeRed[0] = 0; //Lower red range for nectar HSV value
-        nectarRangeRed[1] = 20;
-        nectarRangeBlue[0] = 100;//Lower blue range for nectar HSV value
-        nectarRangeBlue[1] = 140;
-    }
-    public float[] getCS1HSV() {
-        readColorSensors();
-        return cellsHSV[0];
-    }
-
-    public double[] nectarRangeBlue = new double[2];
-    public double[] nectarRangeRed = new double[2];
-    int[] spinCells = new int[4];
-    int cs1Value;
-    int cellsValues[] = new int[4];
-    public void computeColorCells (){
-        for (int i = 0; i < 4; i++) {
-            if (
-                cellsHSV[i][0] > pollenHueRange[0] &&
-                cellsHSV[i][0] < pollenHueRange[1]
-            ) {
-                //Searches for pollen and inputs 1 if pollen
-                cellsValues[i] = 1;
-            }
-            if (
-                cellsHSV[i][0] > nectarRangeRed[0] &&
-                cellsHSV[i][0] < nectarRangeRed[1]
-            ) {
-                //Searches for nectar and inputs 2 if red nectar
-                cellsValues[i] = 2;
-            }
-            if (
-                cellsHSV[i][0] > nectarRangeBlue[0] &&
-                cellsHSV[i][0] < nectarRangeBlue[1]
-            ) {
-                //Searches for nectar and inputs 2 if red nectar
-                cellsValues[i] = 3;
-            }
-            else {
-                //If nothing is found its given 0 for empty
-                cellsValues[i] = 0;
-            }
-        }
-    }
-    int nextIncsPollen;
-    int incCount;
-    int selectedCell;
-    public void findNextPollenIncrements() {
-        computeColorCells();
-        nextIncsPollen = 4;
-        selectedCell = (incCount%4);
-        for (int i = 0; i < 4; i++) {
-            if (spinCells[(i+selectedCell)%4] == 1 && i < nextIncsPollen) {
-                nextIncsPollen = i;
-            }
-        }
-
-    }
-    int nextIncsNectar;
-    public void findNextNectarIncrements() {
-        computeColorCells();
-        nextIncsNectar = 4;
-        for (int i = 0; i < 4; i++) {
-            if ((spinCells[(i+(incCount%4)-1)%4] == 2 || spinCells[(i+(incCount%4)-1)%4] == 3) && i < nextIncsNectar) {
-                nextIncsNectar = i;
-            }
-        }
-    }
-    public void findNextEmptyIncrements() {
-        computeColorCells();
-        nextIncsEmpty = 4;
-        selectedCell = (incCount%4);
-        for (int i = 0; i < 4; i++) {
-            if (spinCells[(i+selectedCell)%4] == 0 && i < nextIncsEmpty) {
-                nextIncsEmpty = i;
-            }
-        }
-    }
-    boolean spindexHasEmpty;
-    public boolean spindexHasEmpty() {
-        spindexHasEmpty = false;
-        for (int i = 0; i < 4; i++) {
-            if (spinCells[i] == 0) {
-                spindexHasEmpty = true;
-            }
-        }
-        return spindexHasEmpty;
-    }
-
-
-    int nextIncsEmpty;
-    boolean doneSpin;
-    boolean searchedSpin = true;
-    boolean foundOut;
-    public void spindexOutNextPollen () {
-        findNextPollenIncrements();
-        nextDesiredIncrements = nextIncsPollen;
-        doneSpin = false;
-        searchedSpin = false;
-        autoSpin = true;
-        notEmpty = true;
-    }
-    public void spindexTowardsNextEmpty () {
-        findNextEmptyIncrements();
-        nextDesiredIncrements = nextIncsEmpty;
-        doneSpin = false;
-        searchedSpin = false;
-        autoSpin = true;
-        notEmpty = false;
-    }
-
-    public void setIntakePower (double power) {
-        intake.setPower(power);
-    }
-
-     */
 
     double turretPower;
     double turretError;
     double deltaTime;
     double lastTime;
+    double currentTime;
     public void updateDeltaTime (double currentTime) {
+        this.currentTime = currentTime;
         deltaTime = currentTime - lastTime;
         lastTime = currentTime;
     }
@@ -683,6 +601,9 @@ public class MotorsBioBuzz {
         angle = Math.atan(quotient);
 
         setHoodAngle(angle);
+    }
+    public double getShooterRPM() {
+        return (shooter.getVelocity() * 60/28);
     }
     double maxHeight;
     public void updateShooterRPM(double xDist, double yDist) {
