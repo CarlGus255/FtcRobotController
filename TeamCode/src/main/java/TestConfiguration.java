@@ -1,5 +1,6 @@
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+import com.qualcomm.robotcore.hardware.DcMotor;
 
 @TeleOp
 public class TestConfiguration extends OpMode {
@@ -62,9 +63,13 @@ public class TestConfiguration extends OpMode {
             motors.intake.setPower(motorPower);
         }
         if (mode%8 == 7) {
+
             telemetry.addData("This is index", "");
             telemetry.addData("Encoder is", motors.spindex.getCurrentPosition());
-            motors.runSpindex(motorPower);
+            if (motors.spindex.getMode() != DcMotor.RunMode.RUN_USING_ENCODER) {
+                motors.spindex.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+            }
+            motors.spindex.setPower(motorPower);
         }
     }
 }

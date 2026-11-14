@@ -92,7 +92,7 @@ public class MotorsBioBuzz {
     double[] pollenRangeHSV  = {52.0, 0.554, 0.900, 0.05, 0.10, 0.40};
     double[] blueNectarRangeHSV = {209.5, 0.646, 0.227, 0.05, 0.15, 0.10};
     double[] redNectarRangeHSV = {4.0, 0.57, 0.360, 0.05, 0.15, 0.15};
-    double[] homingTapeRangeHSV = {52.5, 0.138, 0.278, 0.10, 0.10, 0.10};
+    double[] homingTapeRangeHSV = {52.5, 0.138, 0.278, 0.10, 0.07, 0.10};
     //Store cell values - 0 -> nothing, 1 -> pollen, 2 -> red Nectar, 3 -> blue Nectar
     int[] cellValues = {0, 0, 0, 0};
     int cellNum = 0;
@@ -192,9 +192,11 @@ public class MotorsBioBuzz {
             //Read Color sensor
             computeCSHSVValues();
             //Make sure power is set
-            runPower = spindexHomingPower;
+            spindex.setPower(spindexHomingPower);
+            runPower = 0;
             //Homing Conditions
             if (isTape() && !spindexZereod) {
+                spindex.setPower(0);
                 spindexSetPosDeg = 0;
                 spindexSetPos = 0;
                 spindex.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
@@ -203,7 +205,7 @@ public class MotorsBioBuzz {
                 //spindexHoming = false;
                 spindexZereod = true;
                 cellNumRaw = 0;
-                runPower = 0;
+                setCell = 0;
             }
         }
         else if (spindexHoming && spindexZereod) {
@@ -212,11 +214,24 @@ public class MotorsBioBuzz {
 
             //Search all the cells
             if (cellNumRaw <= 3) {
+                spindexError = Math.abs(spindexPos - spindexSetPos);
                 if (spindexError <= 5) {
-                    spindex.setPower(0.4);
                     incrementSpindex(1);
                 }
+                spindex.setPower(0.2 );
+                if (spindexError <= 5) {
+                    if (cellNumRaw > setCell) {
+                        runSpindexDeg(-90);
+                        changeCellNum(-1);
+                    }
+                    if (cellNumRaw < setCell) {
+                        runSpindexDeg(90);
+                        changeCellNum(1);
+                    }
+                }
             } else {
+
+
                 //End sequence
                 spindex.setPower(0);
                 spindexHoming = false;
@@ -233,33 +248,50 @@ public class MotorsBioBuzz {
                 }
             }
              */
-            if (windBack) {
-                extraSpindex = 20;
-            } else {
-                extraSpindex = 0;
-            }
 
-            //Spindex in Range
+            // Update target position, should do before the rest of this statement
+            if (!jam) setSpindexDeg(spindexSetPosDeg + extraSpindex);
+
+            // Update error
+            spindexError = Math.abs(spindexPos - spindexSetPos);
+
+            // Spindex in Range
             if (spindexError < 5) {
                 jam = false;
                 spindex.setPower(0);
+
+                if (cellNumRaw > setCell) {
+                    runSpindexDeg(-90);
+                    changeCellNum(-1);
+                }
+                if (cellNumRaw < setCell) {
+                    runSpindexDeg(90);
+                    changeCellNum(1);
+                }
+                //Once it reaches the position the first time, read the current cell
                 if (justReachedPos) {
-                    justReachedPos = false;
                     if (forward) {
                         readCell();
                     }
+
+                    justReachedPos = false;
                 }
+
                 if (windBack) {
                     windBack = false;
                 }
+
             } else {
-                //Not in range, jam detection
+                // Not in range, jam detection
                 spindexStallTimer.setTimer(currentTime, 1);
                 jam = !forward && spindexStallTimer.timeMet && spindexError > 20;
-                if (forward) intake.setPower(0.9); else intake.setPower(0.5);
+                if (forward) {
+                    intake.setPower(0.9);
+                } else {
+                    intake.setPower(0.5);
+                }
                 if (jam) {
-                    //When it jams, oscillate power
-                    jamPower = ((Math.sin(currentTime * 6.28 * 1.5) - 0.4)*2);
+                    jamPower = ((Math.sin(currentTime * 6.28 * 1.5) - 0.4) * 2);
                     if (spindexSetPos > spindexPos + 50) {
                         jamPower = -Math.abs(runPower);
                     }
@@ -271,14 +303,12 @@ public class MotorsBioBuzz {
                     }
                     spindex.setPower(jamPower);
                 } else {
-                    //Faster for outake, slower for intake for more reliability
                     runPower = 0;
                     if (forward) {
                         spindex.setPower(0.4);
                     } else {
                         spindex.setPower(0.9);
                     }
-                    setSpindexDeg(spindexSetPosDeg + extraSpindex);
                 }
             }
         }
@@ -288,9 +318,11 @@ public class MotorsBioBuzz {
         //Update error after pos is set
         spindexError = Math.abs(spindexPos - spindexSetPos);
     }
+    int setCell;
     boolean jam = false;
     boolean forward;
     public void readCell() {
+        int adjustedCellNum;
         computeCSHSVValues();
         // 0 is nothing, 1 is pollen, 2 is red nectar, 3 is blue nectar
         if (isPollen()) {
@@ -327,16 +359,16 @@ public class MotorsBioBuzz {
     }
     public void incrementSpindex(int numInc) {
         forward = true;
-        readCell();
+        //Double check the current cell before it moves to the next one - don't know if it's going to be okay for multiple increments before next position though :/
+        //readCell();
         justReachedPos = true;
-        runSpindexDeg(90 * numInc);
-        changeCellNum(numInc);
+        setCell ++;
         spindexStallTimer.resetTimer();
     }
     int cellNumRaw;
     public void changeCellNum(int change) {
         cellNumRaw += change;
-        cellNum = cellNumRaw%4;
+        cellNum = Math.floorMod(cellNumRaw - 1, cellValues.length);
     }
     public void decrementSpindex(int numDec) {
         //readCell();
@@ -346,6 +378,7 @@ public class MotorsBioBuzz {
         changeCellNum(-numDec);
         spindexStallTimer.resetTimer();
         windBack = true;
+        setCell --;
     }
     public int cyclesTillNext(int gameElement) {
         int rotationsTillNext = 5;
@@ -569,12 +602,14 @@ public class MotorsBioBuzz {
     public void setHoodAngle (double angle) {
         hoodPos = (angle/360) + 0.5;
         hoodAngle = hoodPos * 360;
+        /*
         if (hoodAngle < 15) {
             hoodPos = hoodLowPos;
         }
         if (hoodAngle > 45) {
             hoodPos = hoodUpperPos;
         }
+         */
         hood.setPosition(hoodPos);
     }
 

@@ -27,7 +27,10 @@ public class BioBuzzTeleOpReal extends OpMode {
             logger = new CSVLogger(
                     "Homing Values",
                     "LeftValues",
-                    "RightValues"
+                    "RightValues",
+                    "Shooter RPM",
+                    "Nectar",
+                    "Pollen"
             );
         } catch (IOException e) {
             throw new RuntimeException(e);
@@ -98,7 +101,7 @@ public class BioBuzzTeleOpReal extends OpMode {
         if (homing) {
 
             if (swerve.leftPod.detectedThreshold) {
-                logger.log(swerve.leftPod.heading, swerve.rightPod.heading);
+                //logger.log(swerve.leftPod.heading, swerve.rightPod.heading);
             } else {
             }
             homing = swerve.leftPod.homing;
@@ -170,7 +173,7 @@ public class BioBuzzTeleOpReal extends OpMode {
         
 
         motors.hood.setPosition(hoodPos);
-
+        telemetry.addData("Hood pos is", motors.hoodPos);
         //PID Tuning
         //swerve.headingPID.tuneConstants(gamepad2.dpadRightWasPressed(), gamepad2.dpadLeftWasPressed());
         //swerve.headingPID.changeMode(gamepad2.dpadUpWasPressed(), gamepad2.dpadDownWasPressed());
@@ -255,7 +258,22 @@ public class BioBuzzTeleOpReal extends OpMode {
             telemetry.addData("Shooter RPM is", motors.getShooterRPM());
             telemetry.addData("Delta Time is", deltaTime);
 
+        telemetry.addData("Debug Pollen is", pollen);
+        telemetry.addData("setCell is", motors.setCell);
+        telemetry.addData("Cell num raw is", motors.cellNumRaw);
+
+            logger.log(0, 0, motors.getShooterRPM(), !pollen, pollen);
+            if (gamepad2.aWasPressed()) {
+                pollen = !pollen;
+            }
+
             telemetry.update();
 
+    }
+    boolean pollen;
+    @Override
+    public void stop() {
+        logger.close();
+        super.stop();
     }
 }
