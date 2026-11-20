@@ -1,3 +1,4 @@
+package org.firstinspires.ftc.teamcode;
 public class AprilTagReading {
     public final double distance;
     public final double bearing;

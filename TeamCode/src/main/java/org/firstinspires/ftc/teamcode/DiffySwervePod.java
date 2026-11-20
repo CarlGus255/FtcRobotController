@@ -1,3 +1,4 @@
+package org.firstinspires.ftc.teamcode;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DigitalChannel;
@@ -15,6 +16,14 @@ public class DiffySwervePod {
     PIDFImplement homingPID;
     double[] rotationPIDConstants;
     double[] homingPIDConstants;
+    public void driveMotorInRange (DcMotorEx motor, double power, double lowPercent, double highPercent) {
+        double clippedPower;
+        if (power >= 0) {
+            clippedPower = Math.max(lowPercent, Math.min(highPercent, power));
+        } else {clippedPower = -Math.max(lowPercent, Math.min(highPercent, -power));
+        }
+        motor.setPower(clippedPower);
+    }
     public DiffySwervePod (
             DcMotorEx topMotor,
             DcMotorEx bottomMotor,
@@ -68,8 +77,12 @@ public class DiffySwervePod {
         }
 
         // 5. Send optimized power to the motor controllers
+        driveMotorInRange(topMotor, rawTop, 0.02, 0.9);
+        driveMotorInRange(bottomMotor, rawBottom, 0.02, 0.9);
+        /*
         topMotor.setPower(rawTop);
         bottomMotor.setPower(rawBottom);
+         */
     }
     public void oldDriveMotors() {
         topMotor.setPower(translation + rotation);

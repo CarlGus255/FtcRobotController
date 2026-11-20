@@ -1,3 +1,4 @@
+package org.firstinspires.ftc.teamcode;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -53,23 +54,19 @@ public class TestConfiguration extends OpMode {
             motors.shooter.setPower(motorPower);
         }
         if (mode%8 == 5) {
-            telemetry.addData("This is turret", "");
-            telemetry.addData("Encoder is", motors.turret.getCurrentPosition());
-            motors.turret.setPower(motorPower);
+            telemetry.addData("This is left Transfer", "");
+            telemetry.addData("Encoder is", motors.transferMotorLeft.getCurrentPosition());
+            motors.transferMotorLeft.setPower(motorPower);
         }
         if (mode%8 == 6) {
+            telemetry.addData("This is Right Transfer", "");
+            telemetry.addData("Encoder is", motors.transferMotorRight.getCurrentPosition());
+            motors.transferMotorRight.setPower(motorPower);
+        }
+        if (mode%8 == 7) {
             telemetry.addData("This is intake", "");
             telemetry.addData("Encoder is", motors.intake.getCurrentPosition());
             motors.intake.setPower(motorPower);
-        }
-        if (mode%8 == 7) {
-
-            telemetry.addData("This is index", "");
-            telemetry.addData("Encoder is", motors.spindex.getCurrentPosition());
-            if (motors.spindex.getMode() != DcMotor.RunMode.RUN_USING_ENCODER) {
-                motors.spindex.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-            }
-            motors.spindex.setPower(motorPower);
         }
     }
 }

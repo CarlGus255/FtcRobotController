@@ -1,3 +1,4 @@
+package org.firstinspires.ftc.teamcode;
 import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
@@ -21,8 +22,7 @@ public class TurretTest extends OpMode {
     public void loop() {
         //Pre logic update
         motors.updateDeltaTime(getRuntime());
-        telemetry.addData("Number of degrees is", motors.getTurretPositionDeg());
-        telemetry.addData("Turret in bounds", motors.getTurretInBounds());
+
 
         //Toggle modes
         if (gamepad1.yWasPressed()) {
@@ -129,7 +129,7 @@ public class TurretTest extends OpMode {
 
 
         //Post logic update
-        motors.updateTurretPower();
+
 
         telemetry.addData("Set error is", motors.turretError);
         telemetry.addData("Turret Power is", motors.turretPower);

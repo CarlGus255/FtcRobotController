@@ -1,21 +1,27 @@
+package org.firstinspires.ftc.teamcode;
+import android.graphics.Canvas;
 import android.graphics.Color;
 
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.ColorSensor;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.DigitalChannel;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.robotcore.external.hardware.camera.CameraName;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
+import org.firstinspires.ftc.robotcore.internal.camera.calibration.CameraCalibration;
 import org.firstinspires.ftc.teamcode.teamcode.PIDFImplement;
 import org.firstinspires.ftc.teamcode.teamcode.TimerImplement;
 import org.firstinspires.ftc.vision.VisionPortal;
+import org.firstinspires.ftc.vision.apriltag.AprilTagClusterDetection;
 import org.firstinspires.ftc.vision.apriltag.AprilTagGameDatabase;
 import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
 import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
+import org.opencv.core.Mat;
 
 import com.qualcomm.robotcore.hardware.NormalizedColorSensor;
 import com.qualcomm.robotcore.hardware.NormalizedRGBA;
@@ -28,9 +34,8 @@ import java.util.ArrayList;
 public class MotorsBioBuzz {
     BioBuzzDiffySwerve diffy;
     DcMotorEx shooter;
-    DcMotorEx spindex;
+    //DcMotorEx spindex;
     DcMotorEx intake; // this encoder port will be used for external bore encoder
-    DcMotorEx turret;
     TouchSensor indexHomingSwitch;
     PIDFImplement turretPID;
     //VisionPortal webcam;
@@ -41,10 +46,17 @@ public class MotorsBioBuzz {
     Servo hood;
     TimerImplement spindexStallTimer;
     TimerImplement spindexValueTimer;
+    AprilTagProcessor aprilTag;
+    DcMotorEx transferMotorLeft;
+    DcMotorEx transferMotorRight;
+    CRServo lTurret;
+    CRServo rTurret;
+    Servo gate;
+
+    boolean blueTeam;
 
     public void init (HardwareMap hwMap) {
-
-
+        aprilTag = AprilTagProcessor.easyCreateWithDefaults();
         /*
         webcam = new VisionPortal.Builder()
                 .setCamera(hwMap.get(WebcamName.class, "Webcam 1"))
@@ -60,32 +72,64 @@ public class MotorsBioBuzz {
         spindexValueTimer = new TimerImplement();
 
         shooter = hwMap.get(DcMotorEx.class, "shooter");
-        turret = hwMap.get(DcMotorEx.class, "turret");
-        spindex = hwMap.get(DcMotorEx.class, "indexer");
+        //spindex = hwMap.get(DcMotorEx.class, "indexer");
         intake = hwMap.get(DcMotorEx.class, "intake");
         hood = hwMap.get(Servo.class, "hood");
         indexHomingSwitch = hwMap.get(TouchSensor.class, "indexSwitch");
         //spindexColor = hwMap.get(ColorSensor.class, "cs");
         spindexColor = hwMap.get(ColorSensor.class, "cs");
+        transferMotorLeft = hwMap.get(DcMotorEx.class, "lTransfer");
+        transferMotorRight = hwMap.get(DcMotorEx.class, "rTransfer");
+        lTurret = hwMap.get(CRServo.class, "lTurret");
+        rTurret = hwMap.get(CRServo.class, "rTurret");
+        gate = hwMap.get(Servo.class, "gate");
+
 
         intake.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
         intake.setMode(DcMotor.RunMode.RUN_USING_ENCODER); // Use this encoder for the spindex encoder
-        turret.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
-        turret.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         shooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-        spindex.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
-        spindex.setTargetPosition(0);
-        spindex.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-        spindex.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+        //spindex.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+        //spindex.setTargetPosition(0);
+        //spindex.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+
+        transferMotorLeft.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+        transferMotorRight.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+        transferMotorRight.setDirection(DcMotorSimple.Direction.REVERSE);
+        //spindex.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+
         diffy = new BioBuzzDiffySwerve(hwMap);
 
-        turretRange[0] = -200;
-        turretRange[1] = 200;
+        //turretRange[0] = -200;
+        //turretRange[1] = 200;
 
-        csHSV = new float[3];
-        csValue = new int[3];
+        //csHSV = new float[3];
+        //csValue = new int[3];
 
     }
+
+    boolean transfer;
+    public void runTransfer(double runPower) {
+        transferMotorLeft.setPower(runPower);
+        transferMotorRight.setPower(runPower);
+    }
+    double transferPower = 1;
+    public void updateTransfer() {
+        if (transfer) {
+            runTransfer(transferPower);
+        } else {
+            runTransfer(0);
+        }
+    }
+    public void changeTransferPower (double change) {
+        transferPower = change;
+    }
+
+
+
+    /**
+     * old spindex code
+     */
+    /*
     double spindexPos;
 
     //Color Sensor Thresholds - H, S, V, % Confidence H, % Confidence S, % Confidence V
@@ -213,6 +257,7 @@ public class MotorsBioBuzz {
 
 
             //Search all the cells
+            /*
             if (cellNumRaw <= 3) {
                 spindexError = Math.abs(spindexPos - spindexSetPos);
                 if (spindexError <= 5) {
@@ -232,10 +277,11 @@ public class MotorsBioBuzz {
             } else {
 
 
+
                 //End sequence
                 spindex.setPower(0);
                 spindexHoming = false;
-            }
+            //}
         } else if (runPower != 0) {
             spindex.setPower(runPower);
         } else {
@@ -247,7 +293,7 @@ public class MotorsBioBuzz {
                     runSpindexDeg(90);
                 }
             }
-             */
+
 
             // Update target position, should do before the rest of this statement
             if (!jam) setSpindexDeg(spindexSetPosDeg + extraSpindex);
@@ -407,6 +453,7 @@ public class MotorsBioBuzz {
             return true;
         }
     }
+
     public void intakeMode (double intakePower) {
         boolean intakeMode = intakePower != 0;
         boolean empty = hasEmpty();
@@ -416,6 +463,7 @@ public class MotorsBioBuzz {
             intake.setPower(0);
         }
     }
+     */
     public void runShooterRPM (double RPM) {
         shooter.setVelocity(RPM * ((double) 28 /60));
     }
@@ -433,6 +481,23 @@ public class MotorsBioBuzz {
     public double getDeltaTime () {
         return deltaTime;
     }
+
+    /**
+     * Turret Code
+     */
+
+    public void runTurret(double power) {
+        lTurret.setPower(power);
+        rTurret.setPower(power);
+    }
+
+
+
+    /**
+     * Old turret (motor) code
+     */
+
+    /*
     boolean manualTurret = true;
     public void debugSetTurretError(double error) {
         turretError = error;
@@ -443,7 +508,10 @@ public class MotorsBioBuzz {
         seekTurretPos += increment;
         manualTurret = false;
     }
+
     double[] turretRange = new double[2];
+
+
     double turretGearRatio = 0.2;
     double getTurretPositionDeg() {
         return (turret.getCurrentPosition()*turretGearRatio/383.6) * 360; // from ticks from motor to ticks on output to rev on output to deg on output
@@ -473,67 +541,25 @@ public class MotorsBioBuzz {
 
 
     }
-    int numTags;
-    /*
-    public void readTags() {
-        aprilTagReadings.clear();
+    */
 
-
-        for (AprilTagDetection detection : aprilTag.getDetections()) {
-
-            if (detection.ftcPose != null) {
-                double distance = detection.ftcPose.range;
-                double bearing = detection.ftcPose.bearing;
-
-                double pitch = detection.ftcPose.pitch;
-                double roll = detection.ftcPose.roll;
-                double yaw = detection.ftcPose.yaw;
-
-                double x = detection.ftcPose.x;
-                double y = detection.ftcPose.y;
-                double z = detection.ftcPose.z;
-
-
-                aprilTagReadings.add(
-                        new AprilTagReading(
-                                detection.id,
-                                distance,
-                                bearing,
-                                pitch,
-                                roll,
-                                yaw,
-                                x,
-                                y,
-                                z
-                        )
-                );
-            }
-        }
-    }
-    public AprilTagReading getTag(int id) {
-        for (AprilTagReading reading : aprilTagReadings) {
-            if (reading.id == id) {
-                return reading;
-            }
-        }
-
-        return null;
-    }
-    public ArrayList<AprilTagReading> getAprilTagReadings() {
-        return aprilTagReadings;
-    }
-    int[] redTags1 = {38, 39, 40, 41};
-    public AprilTagReading[] getTags(int[] tagIDs) {
-        AprilTagReading[] tags = new AprilTagReading[tagIDs.length];
-
-        for (int i = 0; i < tagIDs.length; i++) {
-            tags[i] = getTag(tagIDs[i]);
-        }
-
-        return tags;
-    }
-
+    /**
+     *
+     * April Tag Code
+     *
      */
+
+    public void readTags() {
+        for (AprilTagDetection detection : aprilTag.getDetections()) {
+            if (detection instanceof AprilTagClusterDetection) {
+                AprilTagClusterDetection cluster = (AprilTagClusterDetection) detection;
+                // cluster.ftcPose gives the 6DOF pose to the center of the Cell opening
+                // cluster.metadata.id identifies which of the 4 clusters it is
+            }
+        }
+    }
+
+
     /**
      * Old Shooter Code attempt ig
      */
@@ -652,7 +678,8 @@ public class MotorsBioBuzz {
 
     public void update(double currentTime) {
         updateDeltaTime(currentTime);
-        updateSpindex();
+        updateTransfer();
+        //updateSpindex();
         //updateShooterVel();
         //updateTurretPower();
     }
