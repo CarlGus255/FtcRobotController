@@ -77,14 +77,14 @@ public class DiffySwerveDriver {
 
         ppo = hwMap.get(GoBildaPinpointDriver.class, "ppo");
         ppo.resetPosAndIMU();
-        ppo.setOffsets(182, -98, DistanceUnit.MM);
+        ppo.setOffsets(-90, 72.693, DistanceUnit.MM);
         robotPos = new double[4];
 
         leftPodOffsets = new double[2];
-        leftPodOffsets[0] = -0.038;
+        leftPodOffsets[0] = 0.012;
         leftPodOffsets[1] = 0.167;
         rightPodOffsets = new double[2];
-        rightPodOffsets[0] = -0.038;
+        rightPodOffsets[0] = 0.012;
         rightPodOffsets[1] = -0.167;
 
     }
@@ -124,10 +124,13 @@ public class DiffySwerveDriver {
     double leftPodTargetHeading;
     double rightPodTargetHeading;
     private static final double deadBand = 0.03;
+    double podHeadingErrorAVG;
     public void driveBot(double fV, double sV, double rV) {
-        forwardVel = fV;
-        strafeVel = sV;
-        rotateVel = rV;
+        podHeadingErrorAVG = (leftPod.headingError + rightPod.headingError)/2;
+
+        forwardVel = Math.cos(Math.toRadians(podHeadingErrorAVG)) * fV;
+        strafeVel = Math.cos(Math.toRadians(podHeadingErrorAVG)) * sV;
+        rotateVel = Math.cos(Math.toRadians(podHeadingErrorAVG)) * rV;
 
 
         lX = forwardVel - leftPodOffsets[1] * rotateVel;

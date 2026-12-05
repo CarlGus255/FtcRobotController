@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.util.Size;
 
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.ColorSensor;
@@ -12,12 +13,17 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.robotcore.external.hardware.camera.CameraName;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
+import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
+import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
+import org.firstinspires.ftc.robotcore.external.navigation.Position;
+import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
 import org.firstinspires.ftc.robotcore.internal.camera.calibration.CameraCalibration;
 import org.firstinspires.ftc.teamcode.teamcode.PIDFImplement;
 import org.firstinspires.ftc.teamcode.teamcode.TimerImplement;
 import org.firstinspires.ftc.vision.VisionPortal;
 import org.firstinspires.ftc.vision.apriltag.AprilTagClusterDetection;
 import org.firstinspires.ftc.vision.apriltag.AprilTagGameDatabase;
+import org.firstinspires.ftc.vision.apriltag.AprilTagLibrary;
 import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
 import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
@@ -25,6 +31,7 @@ import org.opencv.core.Mat;
 
 import com.qualcomm.robotcore.hardware.NormalizedColorSensor;
 import com.qualcomm.robotcore.hardware.NormalizedRGBA;
+import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.TouchSensor;
 
@@ -35,12 +42,11 @@ public class MotorsBioBuzz {
     BioBuzzDiffySwerve diffy;
     DcMotorEx shooter;
     //DcMotorEx spindex;
-    DcMotorEx intake; // this encoder port will be used for external bore encoder
+    DcMotorEx intake;
     TouchSensor indexHomingSwitch;
     PIDFImplement turretPID;
-    //VisionPortal webcam;
+    VisionPortal webcam;
     // CRServo spindex;
-    ArrayList<AprilTagReading> aprilTagReadings = new ArrayList<>();
     ColorSensor spindexColor;
 
     Servo hood;
@@ -52,18 +58,33 @@ public class MotorsBioBuzz {
     CRServo lTurret;
     CRServo rTurret;
     Servo gate;
-
+    Servo flowerIntake;
     boolean blueTeam;
+    private Position cameraPosition = new Position(DistanceUnit.INCH,
+            0, 0, 12, 0);
+    private YawPitchRollAngles cameraOrientation = new YawPitchRollAngles(AngleUnit.DEGREES,
+            0, -60, 0, 0);
+    double kF;
+    double kP;
+    double kI;
+    double kD;
+    PIDFCoefficients shooterPIDF = new PIDFCoefficients(60, 0, 5, 13);
 
     public void init (HardwareMap hwMap) {
-        aprilTag = AprilTagProcessor.easyCreateWithDefaults();
-        /*
-        webcam = new VisionPortal.Builder()
-                .setCamera(hwMap.get(WebcamName.class, "Webcam 1"))
-                .addProcessor(aprilTag)
+        aprilTag = new AprilTagProcessor.Builder()
+                .setTagLibrary(AprilTagGameDatabase.getBioBuzzTagLibrary())
+                //.setLensIntrinsics(832.189, 823.181, 388.908, 2234.377)
+                .setOutputUnits(DistanceUnit.METER, AngleUnit.DEGREES)
+                .setCameraPose(cameraPosition, cameraOrientation)
                 .build();
 
-         */
+        webcam = new VisionPortal.Builder()
+                .setCamera(hwMap.get(WebcamName.class, "Webcam 1"))
+                .setCameraResolution(new Size(640, 480))
+                .addProcessor(aprilTag)
+                .build();
+        //aprilTag.
+
 
         turretPID = new PIDFImplement();
         turretPID.setConstants(0.1, 0, 0, 0, 0.1, 0.001);
@@ -72,29 +93,34 @@ public class MotorsBioBuzz {
         spindexValueTimer = new TimerImplement();
 
         shooter = hwMap.get(DcMotorEx.class, "shooter");
+        shooter.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, shooterPIDF);
         //spindex = hwMap.get(DcMotorEx.class, "indexer");
         intake = hwMap.get(DcMotorEx.class, "intake");
         hood = hwMap.get(Servo.class, "hood");
-        indexHomingSwitch = hwMap.get(TouchSensor.class, "indexSwitch");
         //spindexColor = hwMap.get(ColorSensor.class, "cs");
-        spindexColor = hwMap.get(ColorSensor.class, "cs");
         transferMotorLeft = hwMap.get(DcMotorEx.class, "lTransfer");
         transferMotorRight = hwMap.get(DcMotorEx.class, "rTransfer");
         lTurret = hwMap.get(CRServo.class, "lTurret");
         rTurret = hwMap.get(CRServo.class, "rTurret");
+        flowerIntake = hwMap.get(Servo.class, "flowerIntake");
         gate = hwMap.get(Servo.class, "gate");
 
 
-        intake.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
-        intake.setMode(DcMotor.RunMode.RUN_USING_ENCODER); // Use this encoder for the spindex encoder
+        transferMotorLeft.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+        transferMotorLeft.setMode(DcMotor.RunMode.RUN_USING_ENCODER); // Use this encoder for the turret encoder
         shooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        shooter.setDirection(DcMotorSimple.Direction.REVERSE);
         //spindex.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
         //spindex.setTargetPosition(0);
         //spindex.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        hood.setDirection(Servo.Direction.REVERSE);
 
         transferMotorLeft.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
         transferMotorRight.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
         transferMotorRight.setDirection(DcMotorSimple.Direction.REVERSE);
+
+        lTurret.setDirection(DcMotorSimple.Direction.REVERSE);
+        rTurret.setDirection(DcMotorSimple.Direction.REVERSE);
         //spindex.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
 
         diffy = new BioBuzzDiffySwerve(hwMap);
@@ -105,7 +131,38 @@ public class MotorsBioBuzz {
         //csHSV = new float[3];
         //csValue = new int[3];
 
+        kF = getShooterPIDF()[3];
+        kP = getShooterPIDF()[0];
+        kI = getShooterPIDF()[1];
+        kD = getShooterPIDF()[2];
     }
+
+    /**
+     * Gate Code
+     */
+    double gateClosedPos = 0.2;
+    double gateOpenPos = 0;
+    boolean gateOpen = false;
+    public void toggleGate() {
+        if (!gateOpen) {
+            //If its closed, open it
+            openGate();
+        } else {
+            closeGate();
+        }
+    }
+    public void openGate() {
+        gateOpen = true;
+        gate.setPosition(gateClosedPos);
+    }
+    public void closeGate() {
+        gateOpen = false;
+        gate.setPosition(gateOpenPos);
+    }
+
+    /**
+     * Transfer Code
+     */
 
     boolean transfer;
     public void runTransfer(double runPower) {
@@ -113,541 +170,374 @@ public class MotorsBioBuzz {
         transferMotorRight.setPower(runPower);
     }
     double transferPower = 1;
-    public void updateTransfer() {
+    public void updateTransfer(double runTime) {
         if (transfer) {
+            if (oscillateTransfer) {
+                transferPower = Math.sin(runTime * 1.5) + 0.25;
+            } else {
             runTransfer(transferPower);
+            }
         } else {
             runTransfer(0);
         }
+    }
+    boolean oscillateTransfer;
+    public void toggleOscillateTransfer() {
+        oscillateTransfer = !oscillateTransfer;
+    }
+    public void oscillateTransfer () {
+        oscillateTransfer = true;
+    }
+    public void powerTransfer (double power) {
+        oscillateTransfer = false;
+        transferPower = power;
     }
     public void changeTransferPower (double change) {
         transferPower = change;
     }
 
-
-
-    /**
-     * old spindex code
-     */
-    /*
-    double spindexPos;
-
-    //Color Sensor Thresholds - H, S, V, % Confidence H, % Confidence S, % Confidence V
-    double[] pollenRangeHSV  = {52.0, 0.554, 0.900, 0.05, 0.10, 0.40};
-    double[] blueNectarRangeHSV = {209.5, 0.646, 0.227, 0.05, 0.15, 0.10};
-    double[] redNectarRangeHSV = {4.0, 0.57, 0.360, 0.05, 0.15, 0.15};
-    double[] homingTapeRangeHSV = {52.5, 0.138, 0.278, 0.10, 0.07, 0.10};
-    //Store cell values - 0 -> nothing, 1 -> pollen, 2 -> red Nectar, 3 -> blue Nectar
-    int[] cellValues = {0, 0, 0, 0};
-    int cellNum = 0;
-    double spindexSetPos;
-    boolean spindexHoming;
-
-    public void homeSpindex() {
-        spindexHoming = true;
-        spindexZereod = false;
-        runPower = spindexHomingPower;
-    }
-
-    double spindexHomingPower = 0.1;
-    boolean foundTape;
-    int[] csValue;
-    float[] csHSV;
-
-    public boolean inRangeHSV(double[] metric, float[] sample) {
-        boolean hueInRange = false;
-        boolean satInRange = false;
-        boolean valueInRange = false;
-        double hueDiff;
-        double satDiff;
-        double valueDiff;
-        double percentHue = metric[3];
-        double percentSat = metric[4];
-        double percentValue = metric[5];
-        hueDiff = sample[0] - metric[0];
-        if (Math.abs(hueDiff) < (percentHue * 360)) {
-            hueInRange = true;
-        }
-        satDiff = sample[1] - metric[1];
-        if (Math.abs(satDiff) < (percentSat * 1)) {
-            satInRange = true;
-        }
-        valueDiff = sample[2] - metric[2];
-        if (Math.abs(valueDiff) < (percentValue * 1)) {
-            valueInRange = true;
-        }
-        if (hueInRange && satInRange && valueInRange) {
-            return true;
-        } else {
-            return false;
-        }
-    }
-    public void computeCSHSVValues() {
-        csValue [0] = spindexColor.red();
-        csValue [1] = spindexColor.green();
-        csValue [2] = spindexColor.blue();
-
-        Color.RGBToHSV(csValue[0],csValue[1], csValue[2], csHSV);
-
-        //Color.RGBToHSV(csValue[0], csValue[1], csValue[2], csHSV);
-    }
-    double ticksPerRev = 537.7 * 14/10;
-
-    public void setSpindexDeg(double pos) {
-        spindexSetPos = ((pos/360)*ticksPerRev);
-        spindex.setTargetPosition((int) spindexSetPos);
-    }
-    double spindexSetPosDeg;
-    public void runSpindexDeg(double inc) {
-        spindexSetPosDeg += inc;
-    }
-    boolean spindexZereod;
-    double spindexError;
-    boolean justReachedPos;
-    double jamPower;
-    double extraSpindex;
-    boolean windBack;
-    public void updateSpindex() {
-        //Updates
-        spindexPos = spindex.getCurrentPosition();
-
-        //Correct modes
-        if (runPower != 0 || (spindexHoming && !spindexZereod) || jam) {
-            if (spindex.getMode() != DcMotor.RunMode.RUN_USING_ENCODER) {
-                spindex.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-            }
-        } else {
-            if (spindex.getMode() != DcMotor.RunMode.RUN_TO_POSITION) {
-                spindex.setMode(DcMotor.RunMode.RUN_TO_POSITION);
-            }
-        }
-        if (jam) {
-            if (spindex.getZeroPowerBehavior() == DcMotor.ZeroPowerBehavior.FLOAT) {
-                spindex.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-            }
-        } else {
-            if (spindex.getZeroPowerBehavior() == DcMotor.ZeroPowerBehavior.BRAKE) {
-                spindex.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
-            }
-        }
-
-        //Homing sequence
-        if (spindexHoming && !spindexZereod) {
-            //Read Color sensor
-            computeCSHSVValues();
-            //Make sure power is set
-            spindex.setPower(spindexHomingPower);
-            runPower = 0;
-            //Homing Conditions
-            if (isTape() && !spindexZereod) {
-                spindex.setPower(0);
-                spindexSetPosDeg = 0;
-                spindexSetPos = 0;
-                spindex.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
-                spindex.setMode(DcMotor.RunMode.RUN_TO_POSITION);
-                runSpindexDeg(45);
-                //spindexHoming = false;
-                spindexZereod = true;
-                cellNumRaw = 0;
-                setCell = 0;
-            }
-        }
-        else if (spindexHoming && spindexZereod) {
-            //After finding position and before homing is finished
-
-
-            //Search all the cells
-            /*
-            if (cellNumRaw <= 3) {
-                spindexError = Math.abs(spindexPos - spindexSetPos);
-                if (spindexError <= 5) {
-                    incrementSpindex(1);
-                }
-                spindex.setPower(0.2 );
-                if (spindexError <= 5) {
-                    if (cellNumRaw > setCell) {
-                        runSpindexDeg(-90);
-                        changeCellNum(-1);
-                    }
-                    if (cellNumRaw < setCell) {
-                        runSpindexDeg(90);
-                        changeCellNum(1);
-                    }
-                }
-            } else {
-
-
-
-                //End sequence
-                spindex.setPower(0);
-                spindexHoming = false;
-            //}
-        } else if (runPower != 0) {
-            spindex.setPower(runPower);
-        } else {
-            //Run the spindex
-            //Auto rotate when pollen in current slot
-            /*
-            if (spindexError) < 20) {
-                if (isPollen() && !switching) {
-                    runSpindexDeg(90);
-                }
-            }
-
-
-            // Update target position, should do before the rest of this statement
-            if (!jam) setSpindexDeg(spindexSetPosDeg + extraSpindex);
-
-            // Update error
-            spindexError = Math.abs(spindexPos - spindexSetPos);
-
-            // Spindex in Range
-            if (spindexError < 5) {
-                jam = false;
-                spindex.setPower(0);
-
-                if (cellNumRaw > setCell) {
-                    runSpindexDeg(-90);
-                    changeCellNum(-1);
-                }
-                if (cellNumRaw < setCell) {
-                    runSpindexDeg(90);
-                    changeCellNum(1);
-                }
-                //Once it reaches the position the first time, read the current cell
-                if (justReachedPos) {
-                    if (forward) {
-                        readCell();
-                    }
-
-                    justReachedPos = false;
-                }
-
-                if (windBack) {
-                    windBack = false;
-                }
-
-            } else {
-                // Not in range, jam detection
-                spindexStallTimer.setTimer(currentTime, 1);
-                jam = !forward && spindexStallTimer.timeMet && spindexError > 20;
-                if (forward) {
-                    intake.setPower(0.9);
-                } else {
-                    intake.setPower(0.5);
-                }
-                if (jam) {
-                    jamPower = ((Math.sin(currentTime * 6.28 * 1.5) - 0.4) * 2);
-                    if (spindexSetPos > spindexPos + 50) {
-                        jamPower = -Math.abs(runPower);
-                    }
-                    if (spindexPos < spindexSetPos + 40) {
-                        jam = false;
-                        jamPower = 0;
-                        spindex.setPower(0);
-                        spindexStallTimer.resetTimer();
-                    }
-                    spindex.setPower(jamPower);
-                } else {
-                    runPower = 0;
-                    if (forward) {
-                        spindex.setPower(0.4);
-                    } else {
-                        spindex.setPower(0.9);
-                    }
-                }
-            }
-        }
-
-
-
-        //Update error after pos is set
-        spindexError = Math.abs(spindexPos - spindexSetPos);
-    }
-    int setCell;
-    boolean jam = false;
-    boolean forward;
-    public void readCell() {
-        int adjustedCellNum;
-        computeCSHSVValues();
-        // 0 is nothing, 1 is pollen, 2 is red nectar, 3 is blue nectar
-        if (isPollen()) {
-            cellValues[cellNum] = 1;
-        } else if (isRedNectar()) {
-            cellValues[cellNum] = 2;
-        } else if (isBlueNectar()) {
-            cellValues[cellNum] = 3;
-        } else {
-            cellValues[cellNum] = 0;
-        }
-    }
-    public int getCurrentCell() {
-        return cellValues[cellNum];
-    }
-    double runPower;
-    public void runSpindex(double power) {
-        runPower = power;
-    }
-    public boolean isPollen() {
-        return inRangeHSV(pollenRangeHSV, csHSV);
-    }
-    public boolean hasGameElement() {
-        return inRangeHSV(pollenRangeHSV, csHSV) || inRangeHSV(blueNectarRangeHSV, csHSV) || inRangeHSV(redNectarRangeHSV, csHSV);
-    }
-    public boolean isRedNectar() {
-        return inRangeHSV(redNectarRangeHSV, csHSV);
-    }
-    public boolean isBlueNectar() {
-        return inRangeHSV(blueNectarRangeHSV, csHSV);
-    }
-    public boolean isTape() {
-        return inRangeHSV(homingTapeRangeHSV, csHSV);
-    }
-    public void incrementSpindex(int numInc) {
-        forward = true;
-        //Double check the current cell before it moves to the next one - don't know if it's going to be okay for multiple increments before next position though :/
-        //readCell();
-        justReachedPos = true;
-        setCell ++;
-        spindexStallTimer.resetTimer();
-    }
-    int cellNumRaw;
-    public void changeCellNum(int change) {
-        cellNumRaw += change;
-        cellNum = Math.floorMod(cellNumRaw - 1, cellValues.length);
-    }
-    public void decrementSpindex(int numDec) {
-        //readCell();
-        forward = false;
-        justReachedPos = true;
-        runSpindexDeg(-90 * numDec);
-        changeCellNum(-numDec);
-        spindexStallTimer.resetTimer();
-        windBack = true;
-        setCell --;
-    }
-    public int cyclesTillNext(int gameElement) {
-        int rotationsTillNext = 5;
-        for (int i = 0; i < cellValues.length; i++) {
-            int index = (cellNum + i) % cellValues.length;
-            if (cellValues[index] == gameElement && i < rotationsTillNext) {
-                rotationsTillNext = i;
-            }
-        }
-        if (rotationsTillNext != 5) {
-            return rotationsTillNext;
-        }  else {
-            return -1;
-        }
-    }
-    public void selectIntakeEmptyCell() {
-        int cycles = cyclesTillNext(0);
-        if (hasEmpty()) {
-            incrementSpindex(cycles);
-        }
-    }
-    public boolean hasEmpty() {
-        if (cyclesTillNext(0) == -1) {
-            return false;
-        } else {
-            return true;
-        }
-    }
-
-    public void intakeMode (double intakePower) {
-        boolean intakeMode = intakePower != 0;
-        boolean empty = hasEmpty();
-        if (intakeMode && empty) {
-            intake.setPower(intakePower);
-        } else if (intakeMode && !hasEmpty()) {
-            intake.setPower(0);
-        }
-    }
-     */
     public void runShooterRPM (double RPM) {
         shooter.setVelocity(RPM * ((double) 28 /60));
     }
 
+
     double turretPower;
     double turretError;
-    double deltaTime;
-    double lastTime;
-    double currentTime;
-    public void updateDeltaTime (double currentTime) {
-        this.currentTime = currentTime;
-        deltaTime = currentTime - lastTime;
-        lastTime = currentTime;
-    }
-    public double getDeltaTime () {
-        return deltaTime;
-    }
+
 
     /**
      * Turret Code
      */
-
+    final double upperTurretLimit = 10000;
+    final double lowerTurretLimit = -7000;
     public void runTurret(double power) {
+        //Encoder is in left transfer
+        //Upper limit 10000
+        //Lower limit -7000
+        //Positive power -> positive encoder count
+        if (power > 0 && transferMotorLeft.getCurrentPosition() >= upperTurretLimit) {
+            power = 0;
+        }
+        if (power < 0 && transferMotorLeft.getCurrentPosition() <= lowerTurretLimit) {
+            power = 0;
+        }
         lTurret.setPower(power);
         rTurret.setPower(power);
     }
 
-
-
-    /**
-     * Old turret (motor) code
-     */
-
-    /*
-    boolean manualTurret = true;
-    public void debugSetTurretError(double error) {
-        turretError = error;
-        manualTurret = true;
-    }
-    double seekTurretPos;
-    public void changeTurretPos(double increment) {
-        seekTurretPos += increment;
-        manualTurret = false;
-    }
-
-    double[] turretRange = new double[2];
-
-
-    double turretGearRatio = 0.2;
-    double getTurretPositionDeg() {
-        return (turret.getCurrentPosition()*turretGearRatio/383.6) * 360; // from ticks from motor to ticks on output to rev on output to deg on output
-    }
-    boolean getTurretInBounds() {
-        if (getTurretPositionDeg() > turretRange[0] && getTurretPositionDeg() < turretRange[1]) {
-            return true;
-        } else {
-            return false;
-        }
-    }
-    public void updateTurretPower () {
-        //Manual override logic
-        if (!manualTurret) {
-            turretError = seekTurretPos - getTurretPositionDeg();
-        }
-
-        turretPower = turretPID.PIDFOutPut(turretError, deltaTime);
-
-        //BoundingLogic
-        if ((getTurretPositionDeg() <= turretRange[0] && turretPower < 0) || (getTurretPositionDeg() >= turretRange[1] && turretPower > 0)) {
-            turret.setPower(0);
-        }
-        else {
-            turret.setPower(turretPower);
-        }
-
-
-    }
-    */
 
     /**
      *
      * April Tag Code
      *
      */
+    Pose3D robotPos;
+    double[] aPos = new double [6];
+    double[] aprilPos = new double[2];
+    Pose3D rPos;
+    Position rTranslation;
+    YawPitchRollAngles rYPR;
+    double finalHorizontalDist;
+    double finalVerticalDist;
+    int numDetections;
+    boolean rightTeam;
+    public boolean rightTeamTag(String clusterName) {
+        if (clusterName == null) return false;
+
+        if (blueTeam) {
+            return clusterName.startsWith("B"); // Matches "BLUE SCORING" and "BLUE AUDIENCE"
+        } else {
+            return clusterName.startsWith("R"); // Matches "RED SCORING" and "RED AUDIENCE"
+        }
+    }
 
     public void readTags() {
+        numDetections = 0;
         for (AprilTagDetection detection : aprilTag.getDetections()) {
             if (detection instanceof AprilTagClusterDetection) {
                 AprilTagClusterDetection cluster = (AprilTagClusterDetection) detection;
-                // cluster.ftcPose gives the 6DOF pose to the center of the Cell opening
-                // cluster.metadata.id identifies which of the 4 clusters it is
+
+                // Check if the cluster belongs to our alliance AND is rotated right-side up (scorable)
+                if (rightTeamTag(cluster.metadata.name) && Math.abs(cluster.ftcPose.roll) < 90) {
+                    numDetections++;
+
+                    aPos[0] = cluster.ftcPose.x;
+                    aPos[1] = cluster.ftcPose.y;
+                    aPos[2] = cluster.ftcPose.z;
+                    aPos[3] = cluster.ftcPose.yaw;
+                    aPos[4] = cluster.ftcPose.pitch;
+                    aPos[5] = cluster.ftcPose.roll;
+
+                    rPos = cluster.robotPose;
+                    rTranslation = rPos.getPosition();
+                    rYPR = rPos.getOrientation();
+
+                    aprilPos[0] = cluster.ftcPose.bearing;
+                    aprilPos[1] = cluster.ftcPose.range;
+
+                    // 1. Camera mounting angle (36 degrees tilted UP from horizontal)
+                    double pitchRad = Math.toRadians(36);
+
+                    double xCam = cluster.ftcPose.x; // Left/right offset from camera
+                    double yCam = cluster.ftcPose.y; // Along camera's tilted line of sight
+                    double zCam = cluster.ftcPose.z; // Perpendicular to camera's line of sight
+
+                    // 2. Convert camera-tilted Y and Z into flat horizontal (forward) and vertical (up) distances
+                    double flatForward = yCam * Math.cos(pitchRad) - zCam * Math.sin(pitchRad);
+                    double flatUp      = yCam * Math.sin(pitchRad) + zCam * Math.cos(pitchRad);
+
+                    // 3. True straight-line horizontal distance on the floor (accounts for off-center shots)
+                    double horizontalDistToTag = Math.hypot(flatForward, xCam);
+
+                    // 4. Adjust for physical geometry (measure these once on your robot & field in inches)
+                    double shooterForwardOffset = 0.0; // Distance shooter exit is in front of camera lens
+                    double camerGroundZ = 0.304; // Shooter exit height minus camera lens height
+                    double tagToOpeningHeight    = 0.0; // Vertical distance from tag cluster center to Hive opening
+
+                    finalHorizontalDist = horizontalDistToTag - shooterForwardOffset;
+                    finalVerticalDist   = flatUp + tagToOpeningHeight - camerGroundZ;
+                }
             }
         }
+        seesAprilTag = numDetections != 0;
     }
-
+    boolean seesAprilTag;
+    public boolean detectedAprilTag() {
+        return seesAprilTag;
+    }
+    public double[] getRobotAprilPos() {
+        return aPos;
+    }
 
     /**
-     * Old Shooter Code attempt ig
-     */
-/*
-    final double shooterTicksPerRad = 23.09;
-    double shooterVelocityRad;
-    double optimalAngleDeg = 45;
-
-    public void calculateShooterVel () {
-
-    }
-
-    public void updateShooterVel() {
-        //calculateShooterVel();
-        shooter.setVelocity(shooterVelocityRad/shooterTicksPerRad);
-    }
-    public void setManualShooterVel(double increment) {
-        shooterVelocityRad += (increment * 3.1415/30);//increments in rpm converting to shooter vel
-    }
-    double boundFlyVel = 200;
-    public double getShooterVelocityRpm () {
-        return shooter.getVelocity()/shooterTicksPerRad * 30/3.1415; // converting ticks/second to rev/minute
-    }
-    public double getSetShooterVelocityRpm () {
-        calculateShooterVel();
-        return shooterVelocityRad*(30/3.1415);
-    }
-    double flyVelError;
-    public double getError() {
-        flyVelError = getShooterVelocityRpm() - getSetShooterVelocityRpm();
-        return flyVelError;
-    }
-    public boolean flyVelInBounds () {
-        getError();
-        if (flyVelError < boundFlyVel && flyVelError >  -boundFlyVel) {
-            return true;
-        }
-        else {
-            return false;
-        }
-    }
-    public int flyVelInBounds01 () {
-        if (flyVelInBounds()) {
-            return 1;
-        }
-        else {
-            return 0;
-        }
-    }
-
- */
-    boolean isTilt;
-    public boolean hiveIsTilted () {
-        return isTilt;
-    }
-    /*
-    public AprilTagProcessor getAprilTagProcessor() {
-        return aprilTag;
-    }
-
+     * Hood Code
      */
     double hoodPos;
-    double hoodAngle;
-    final double hoodLowPos = 0.5; // servo always set to 0.5 as zero -> set at 15 degrees angle (lower limit)
-    final double hoodUpperPos = 0.5 + ((double) 30 /360); // Up to 30 degrees more
+    final double hoodLowAngle = 56;
+    final double hoodHighAngle = 75;
     public void setHoodAngle (double angle) {
-        hoodPos = (angle/360) + 0.5;
-        hoodAngle = hoodPos * 360;
-        /*
-        if (hoodAngle < 15) {
-            hoodPos = hoodLowPos;
+        if (angle < hoodLowAngle) {
+            angle = hoodLowAngle;
         }
-        if (hoodAngle > 45) {
-            hoodPos = hoodUpperPos;
+        if (angle > hoodHighAngle) {
+            angle = hoodHighAngle;
         }
-         */
+        //Adjust for offset
+        angle -= hoodLowAngle;
+
+        //Set direction and scale
+        hoodPos = (angle/200) + 0.5;
+        
         hood.setPosition(hoodPos);
     }
 
+    /**
+     * Shooter Code
+     */
     double initLaunchVel;
     double shooterRpm;
-    public void updateShooter(double xDist, double yDist) {
-        /*
-
-
-         */
-
+    double verticalShootingOffset = 0.25;
+    double hoodAngleDegrees;
+    double targetRPM;
+    final double shooterHeight = 0.3; //Measurement from shooter to ground
+    double rpmOffset;
+    public void changeShooterPIDF (double dKP, double dKI, double dKD, double dKF) {
+        kP += dKP;
+        kI += dKI;
+        kD += dKD;
+        kF += dKF;
+        shooterPIDF = new PIDFCoefficients(kP, kI, kD, kF);
+        shooter.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, shooterPIDF);
     }
+    public double[] getShooterPIDF () {
+        return new double[] {shooterPIDF.p, shooterPIDF.i, shooterPIDF.d, shooterPIDF.f};
+    }
+    public void changeRPMOffset(double change) {
+        rpmOffset += change;
+    }
+    double optimalFlyVel;
+    double optimalHoodAngle;
+    boolean hoodLow;
+    boolean hoodHigh;
+    public void updateShooter(double xDist, double yDist, double maxHeightDiff) {
+        verticalShootingOffset = maxHeightDiff;
+
+        // Inputs
+        double D = xDist;
+        double yf = yDist;
+        double H = yf + verticalShootingOffset;
+        double y0 = 0.298;
+        double g = 9.81;
+
+        // 1. Calculate Hood Angle (in degrees)
+        double numerator = 2 * Math.sqrt(H - y0) * (Math.sqrt(H - y0) + Math.sqrt(H - yf));
+        double thetaRadians = Math.atan(numerator / D);
+        hoodAngleDegrees = Math.toDegrees(thetaRadians);
+
+        // 2. Calculate Flywheel RPM
+        double flightTimeFactor = Math.sqrt(H - y0) + Math.sqrt(H - yf);
+        double vxSquared = (D * D * g) / (2 * Math.pow(flightTimeFactor, 2));
+        double vySquared = 2 * g * (H - y0);
+        double v0 = Math.sqrt(vxSquared + vySquared);
+
+        targetRPM = (v0 - 0.343) / 0.001577 + rpmOffset;
+
+        if (hoodAngleDegrees < hoodLowAngle) {
+            hoodLow = true;
+            hoodAngleDegrees = hoodLowAngle;
+        } else {
+            hoodLow = false;
+        }
+        if (hoodAngleDegrees > hoodHighAngle) {
+            hoodHigh = true;
+            hoodAngleDegrees = hoodHighAngle;
+        } else {
+            hoodHigh = false;
+        }
+        if (hoodLow) {
+            // If the hood can't get low enough, calculate the RPM to reach the target
+            // using the clamped hoodLowAngle.
+            double clampedThetaRad = Math.toRadians(hoodAngleDegrees); // hoodAngleDegrees is already clamped to hoodLowAngle
+            double denominator = 2 * (D * Math.tan(clampedThetaRad) - (yf - y0));
+
+            // Check if the target is physically reachable at this angle
+            if (denominator > 0) {
+                double clampedV0 = (D / Math.cos(clampedThetaRad)) * Math.sqrt(g / denominator);
+                targetRPM = (clampedV0 - 0.343) / 0.001577 + rpmOffset;
+            } else {
+                targetRPM = 0; // Target is too close for this flat of an angle (would hit ground first)
+            }
+            optimalFlyVel = targetRPM;
+
+        } else if (hoodHigh) {
+            // If the hood can't get high enough, calculate the RPM to reach the target
+            // using the clamped hoodHighAngle.
+            double clampedThetaRad = Math.toRadians(hoodAngleDegrees); // hoodAngleDegrees is already clamped to hoodHighAngle
+            double denominator = 2 * (D * Math.tan(clampedThetaRad) - (yf - y0));
+
+            if (denominator > 0) {
+                double clampedV0 = (D / Math.cos(clampedThetaRad)) * Math.sqrt(g / denominator);
+                targetRPM = (clampedV0 - 0.343) / 0.001577 + rpmOffset;
+            } else {
+                targetRPM = 0;
+            }
+            optimalFlyVel = targetRPM;
+
+        } else {
+            // Ideal angle is within range, keep the originally calculated RPM
+            optimalFlyVel = targetRPM;
+        }
+    }
+    public double getHoodDeg() {
+        return hoodAngleDegrees;
+    }
+    public double getTargetFlywheel() {
+        return targetRPM;
+    }
+    public double getOptimalFlyVel() {
+        return optimalFlyVel;
+    }
+    public double updateHood(double xDist, double yDist, double currentFlywheelRPM) {
+        double D = xDist;
+        double yf = yDist;
+        double y0 = 0.298;
+        double g = 9.81;
+
+        // 1. Convert current RPM to actual velocity (reverse the tuned equation)
+        // Assuming rpmOffset is applied to the RPM
+        double v0 = ((currentFlywheelRPM - rpmOffset) * 0.001577) + 0.343;
+
+        // Fail-safe: if the flywheel is spinning too slow to even register, return max angle
+        if (v0 <= 0.5) {
+            return hoodHighAngle;
+        }
+
+        // 2. Set up the quadratic equation: A*x^2 + B*x + C = 0 (where x = tan(theta))
+        double A = (g * D * D) / (2 * v0 * v0);
+        double B = -D;
+        double C = yf - y0 + A;
+
+        double discriminant = (B * B) - (4 * A * C);
+
+        // 3. Check if the target is physically reachable at this RPM
+        if (discriminant < 0) {
+            // Not enough RPM to reach the target.
+            // Return max angle to try and lob it as far as possible.
+            return hoodHighAngle;
+        }
+
+        // 4. Calculate the two possible angles
+        double root1 = (-B - Math.sqrt(discriminant)) / (2 * A); // Flatter trajectory
+        double root2 = (-B + Math.sqrt(discriminant)) / (2 * A); // Steeper trajectory
+
+        // Convert to degrees
+        double angle1 = Math.toDegrees(Math.atan(root1));
+        double angle2 = Math.toDegrees(Math.atan(root2));
+
+        // 5. Choose the flatter angle that is within physical limits
+        double optimalAngle;
+        if (angle1 >= hoodLowAngle) {
+            optimalAngle = angle1; // Use the flatter angle
+        } else {
+            optimalAngle = angle2; // Flatter angle is too low, use the lob
+        }
+
+        // 6. Clamp to physical servo limits
+        return Math.max(hoodLowAngle, Math.min(optimalAngle, hoodHighAngle));
+    }
+
+    /**
+     * Maxed shooter RPM optimized trajectory curve code
+     */
+    // --- NEW CONSTANTS FOR SHOOTER MODEL ---
+    final double MAX_MOTOR_RPM = 5000.0;
+    final double GEAR_RATIO = 0.8; // Flywheel spins at 80% of motor
+    final double MAX_FLYWHEEL_RPM = MAX_MOTOR_RPM * GEAR_RATIO; // 4000 RPM
+    final double FIT_SLOPE = 0.001577;
+    final double FIT_INTERCEPT = 0.343;
+    final double LAUNCH_HEIGHT_Y0 = 0.298;
+
+    public void calculateMaxRPMShot(double xDist, double yDist) {
+        double D = xDist;
+        double yf = yDist;
+
+        // 1. Try the flattest angle first (using your actual hoodLowAngle variable, e.g., 56)
+        double minAngleRad = Math.toRadians(hoodLowAngle);
+        double denom = 2 * (D * Math.tan(minAngleRad) - (yf - LAUNCH_HEIGHT_Y0));
+
+        // 2. Calculate Velocity and RPM for the flat angle
+        if (denom > 0) {
+            double v0 = (D / Math.cos(minAngleRad)) * Math.sqrt(g / denom);
+            double calculatedRPM = (v0 - FIT_INTERCEPT) / FIT_SLOPE + rpmOffset;
+
+            // If we don't hit the motor limit, use this flat shot!
+            if (calculatedRPM <= MAX_FLYWHEEL_RPM) {
+                hoodAngleDegrees = hoodLowAngle;
+                targetRPM = calculatedRPM;
+                return; // Exit method
+            }
+
+            // We hit the RPM limit! Cap RPM and calculate the steeper angle
+            targetRPM = MAX_FLYWHEEL_RPM;
+            hoodAngleDegrees = updateHood(xDist, yDist, MAX_FLYWHEEL_RPM);
+            return; // Exit method
+        }
+
+        // 3. Fallback: Target is too close for the flat angle. We must lob it high.
+        // Calculate the exact RPM needed for the MAX angle (using your actual hoodHighAngle variable, e.g., 75)
+        double maxAngleRad = Math.toRadians(hoodHighAngle);
+        double maxDenom = 2 * (D * Math.tan(maxAngleRad) - (yf - LAUNCH_HEIGHT_Y0));
+
+        hoodAngleDegrees = hoodHighAngle;
+        if (maxDenom > 0) {
+            double safeV0 = (D / Math.cos(maxAngleRad)) * Math.sqrt(g / maxDenom);
+            targetRPM = (safeV0 - FIT_INTERCEPT) / FIT_SLOPE + rpmOffset;
+        } else {
+            // Target is genuinely impossible (even straight up)
+            targetRPM = 0;
+        }
+    }
+    
     double g = 9.81;
     double angle;
     public void updateLaunchAngle(double xDist, double yDist) {
@@ -667,18 +557,24 @@ public class MotorsBioBuzz {
         return (shooter.getVelocity() * 60/28);
     }
     double maxHeight;
-    public void updateShooterRPM(double xDist, double yDist) {
-        maxHeight = yDist + 0.2;
-        double sqrt = 2 * maxHeight/g;
-        double divisor = 2 * Math.sqrt(sqrt);
-        //double square =
+    /**
+     * Updates
+     */
+    double deltaTime;
+    double lastTime;
+    double currentTime;
+    public void updateDeltaTime (double currentTime) {
+        this.currentTime = currentTime;
+        deltaTime = currentTime - lastTime;
+        lastTime = currentTime;
     }
-
-
+    public double getDeltaTime () {
+        return deltaTime;
+    }
 
     public void update(double currentTime) {
         updateDeltaTime(currentTime);
-        updateTransfer();
+        updateTransfer(deltaTime);
         //updateSpindex();
         //updateShooterVel();
         //updateTurretPower();

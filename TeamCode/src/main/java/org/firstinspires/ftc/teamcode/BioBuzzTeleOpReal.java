@@ -3,6 +3,7 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import org.firstinspires.ftc.teamcode.teamcode.CSVLogger;
+import org.firstinspires.ftc.teamcode.teamcode.PIDFImplement;
 
 import java.io.IOException;
 
@@ -11,12 +12,14 @@ public class BioBuzzTeleOpReal extends OpMode {
     CSVLogger logger;
     DiffySwerveDriver swerve;
     MotorsBioBuzz motors;
+    PIDFImplement turretPID;
     double currentTime;
     boolean setMode;
     double setShooter = -3600;
     private long lastTelemetryUpdate = 0;
     private static final long TELEMETRY_INTERVAL = 100_000_000L; // 100 ms
     boolean shoot;
+    boolean autoAim;
     @Override
     public void init() {
         telemetry.setMsTransmissionInterval(200);
@@ -24,6 +27,9 @@ public class BioBuzzTeleOpReal extends OpMode {
         motors.init(hardwareMap);
         swerve = new DiffySwerveDriver();
         swerve.init(hardwareMap);
+
+        turretPID = new PIDFImplement();
+        turretPID.setConstants(-0.015, 0, 0, 0, 0, 0);
 
         try {
             logger = new CSVLogger(
@@ -49,8 +55,16 @@ public class BioBuzzTeleOpReal extends OpMode {
 
         swerve.updateSwerve(deltaTime);
 
-        motors.setHoodAngle(0);
+        motors.setHoodAngle(56);
 
+        if (gamepad1.xWasPressed()) {
+            motors.blueTeam = !motors.blueTeam;
+        }
+        if (motors.blueTeam) {
+            telemetry.addData("We are: ", "Blue Team");
+        } else {
+            telemetry.addData("We are: ", "Red Team");
+        }
         super.init_loop();
     }
 
@@ -60,10 +74,18 @@ public class BioBuzzTeleOpReal extends OpMode {
     double offset = 5;
     boolean fieldCentric = true;
     double spindexDirection = 0;
-    double hoodPos = -25;
+    double hoodPos = 56;
     double intakePower;
     double indexPower;
     boolean changeTransfer;
+    double turretPower;
+    boolean autoTurret;
+
+    @Override
+    public void start() {
+        motors.openGate();
+        super.start();
+    }
 
     @Override
     public void loop() {
@@ -72,24 +94,47 @@ public class BioBuzzTeleOpReal extends OpMode {
         lastTime = currentTime;
 
 
-        motors.intake.setPower(gamepad1.left_trigger - gamepad1.right_trigger);
+        //motors.intake.setPower(gamepad1.left_trigger - gamepad1.right_trigger);
+
         if (gamepad1.xWasPressed()) {
             fieldCentric = !fieldCentric;
         }
-        /*
-        if (gamepad1.aWasPressed()) {
-            spindexDirection *= -1;
-        }
-         */
         if (gamepad1.aWasPressed()) {
             swerve.resetHeading();
         }
         if (gamepad2.xWasPressed()) {
             motors.transfer = !motors.transfer;
+            if (shoot) {
+                motors.powerTransfer(1);
+            }
+            motors.openGate();
+        }
+        if (gamepad2.yWasPressed()) {
+            motors.toggleGate();
         }
         if (gamepad2.right_trigger_pressed || gamepad2.left_trigger_pressed) {
             motors.transfer = true;
-            motors.changeTransferPower(gamepad2.right_trigger - gamepad2.left_trigger);
+            motors.powerTransfer(gamepad2.right_trigger - gamepad2.left_trigger);
+        }
+        //Intake
+        if (gamepad2.left_trigger_pressed) {
+            motors.transfer = true;
+            motors.powerTransfer(0.5 * gamepad2.left_trigger);
+            motors.closeGate();
+            motors.intake.setPower(-1 * gamepad2.left_trigger);
+        }
+        //BackTake
+        else if (gamepad2.right_trigger_pressed) {
+            motors.transfer = true;
+            motors.powerTransfer(-0.5 * gamepad2.right_trigger);
+            motors.intake.setPower(1 * gamepad2.right_trigger);
+        }
+        //Idle
+        else {
+            if (!shoot) {
+                motors.powerTransfer(0);
+            }
+            motors.intake.setPower(0);
         }
         telemetry.addData("Transfer on", motors.transfer);
         telemetry.addData("Transfer Power", motors.transferPower);
@@ -102,7 +147,6 @@ public class BioBuzzTeleOpReal extends OpMode {
             homing = true;
         }
         if (homing) {
-
             if (swerve.leftPod.detectedThreshold) {
                 //logger.log(swerve.leftPod.heading, swerve.rightPod.heading);
             } else {
@@ -165,13 +209,14 @@ public class BioBuzzTeleOpReal extends OpMode {
             telemetry.addData("KF is", swerve.leftPod.rotationPID.getkF());
         }
 
-        //Hood and flywheel logic
-        //motors.setHoodAngle(-gamepad2.left_stick_y * 30);
+        //Hood and flywheel and turret logic
+        turretPower = gamepad2.left_stick_x;
+        telemetry.addData("Turret Power", turretPower);
         if (gamepad2.leftBumperWasPressed()) {
-            hoodPos += 5;
+            hoodPos += 2;
         }
         if (gamepad2.rightBumperWasPressed()) {
-            hoodPos -= 5;
+            hoodPos -= 2;
         }
 
         //Debug
@@ -179,7 +224,7 @@ public class BioBuzzTeleOpReal extends OpMode {
         //motors.runSpindex(indexPower);
 
 
-        motors.setHoodAngle(hoodPos);
+
         telemetry.addData("Hood pos is", motors.hoodPos);
         telemetry.addData("Set hood pos is", hoodPos);
         //PID Tuning
@@ -231,17 +276,52 @@ public class BioBuzzTeleOpReal extends OpMode {
         if (gamepad2.dpadUpWasPressed()) {
             shoot = !shoot;
         }
+        if (gamepad2.bWasPressed()) {
+            autoAim = !autoAim;
+        }
+        if (gamepad2.aWasPressed()) {
+            autoTurret = !autoTurret;
+        }
+        telemetry.addData("Auto Aiming Attempted", autoAim);
+        telemetry.addData("Auto Centering Attempted", autoTurret);
         /*
         if (gamepad2.left_stick_y != 0) {
             setMode = false;
         }
          */
-        if (shoot) {
+        if (shoot && !autoAim) {
             motors.runShooterRPM(setShooter);
             telemetry.addData("Set Shooter RPM is", setShooter);
+            motors.setHoodAngle(hoodPos);
+            motors.runTurret(turretPower);
+            telemetry.addData("Manual Centering", "");
+        } else if (shoot && autoAim) {
+            motors.readTags();
+            if (motors.detectedAprilTag()) {
+                motors.calculateMaxRPMShot(motors.finalHorizontalDist, 1.2);
+                telemetry.addData("APRIL TAG FOUND", "");
+                if (autoTurret) {
+                    motors.runTurret(turretPID.PIDFOutPut(motors.getRobotAprilPos()[3], deltaTime));
+                    telemetry.addData("Horizontal Distance is", motors.finalHorizontalDist);
+                    telemetry.addData("Auto Centering", "");
+                    telemetry.addData("Turret Error is", (motors.getRobotAprilPos()[3]));
+                }
+                motors.runTurret(turretPower);
+                telemetry.addData("Manual Centering", "");
+            } else {
+                motors.calculateMaxRPMShot(1.5, 1.2);
+                telemetry.addData("APRIL TAG MISSING", "Shooting 1.5 Meters Away");
+                motors.runTurret(turretPower);
+                telemetry.addData("Manual Centering", "");
+            }
+            motors.runShooterRPM(-motors.getTargetFlywheel() * 10 / 8);
+            motors.setHoodAngle(motors.getHoodDeg());
+            telemetry.addData("Set Flywheel RPM is", motors.getTargetFlywheel());
         }
          else {
             motors.runShooterRPM(0);
+            motors.runTurret(turretPower);
+            motors.setHoodAngle(hoodPos);
         }
 
 
@@ -253,6 +333,7 @@ public class BioBuzzTeleOpReal extends OpMode {
             telemetry.addData("Robot Y is", swerve.robotPos[1]);
             telemetry.addData("Robot Heading is", swerve.robotPos[2]);
             telemetry.addData("Angular Rate is", swerve.angularRate());
+
 
             /*
             for (int i = 0; i<motors.cellValues.length; i++) {
@@ -280,11 +361,6 @@ public class BioBuzzTeleOpReal extends OpMode {
         telemetry.addData("setCell is", motors.setCell);
         telemetry.addData("Cell num raw is", motors.cellNumRaw);
              */
-
-            logger.log(0, 0, motors.getShooterRPM(), !pollen, pollen);
-            if (gamepad2.aWasPressed()) {
-                pollen = !pollen;
-            }
 
             telemetry.update();
 

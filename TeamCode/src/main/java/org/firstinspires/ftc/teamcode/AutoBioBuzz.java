@@ -66,7 +66,7 @@ public class AutoBioBuzz extends OpMode {
     double offset = 5;
     boolean fieldCentric;
     double spindexDirection = 0;
-    double hoodPos = -25;
+    double hoodPos = 56;
     double intakePower;
     double indexPower;
     boolean forward;
@@ -74,6 +74,7 @@ public class AutoBioBuzz extends OpMode {
     double forwardY;
     double boxX;
     boolean autoSet = false;
+    double shooterError;
 
     @Override
     public void loop() {
@@ -83,16 +84,21 @@ public class AutoBioBuzz extends OpMode {
         motors.updateDeltaTime(deltaTime);
 
         shootTimer.setTimer(currentTime, 10);
-
-        if (!autoSet && Math.abs(motors.getShooterRPM() - shootRPM) < 220) {
-            //motors.decrementSpindex(6);
-            autoSet = true;
-        }
+        motors.openGate();
+        shooterError = Math.abs(motors.getShooterRPM() - shootRPM);
+        telemetry.addData("Shoot Error is", shooterError);
 
         if (!shootTimer.timeMet) {
             motors.runShooterRPM(shootRPM);
-            motors.update(getRuntime());
+            if (!autoSet && shooterError < 220) {
+                motors.transfer = true;
+                //motors.decrementSpindex(6);
+                //autoSet = true;
+                motors.powerTransfer(1);
+                motors.openGate();
+            }
         } else {
+            autoSet = false;
             driveTimer.setTimer(currentTime, 3);
             if (!driveTimer.timeMet) {
                 motors.runShooterRPM(0);
@@ -247,6 +253,8 @@ public class AutoBioBuzz extends OpMode {
         telemetry.addData("Hood Position is", motors.hood.getPosition());
         swerve.updateSwerve(deltaTime);
         telemetry.addData("Delta Time is", deltaTime);
+
+        motors.update(getRuntime());
 
         telemetry.update();
     }

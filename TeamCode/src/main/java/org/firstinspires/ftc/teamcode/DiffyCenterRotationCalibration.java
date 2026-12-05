@@ -9,7 +9,7 @@ import org.firstinspires.ftc.teamcode.teamcode.CSVLogger;
 import org.firstinspires.ftc.teamcode.teamcode.TimerImplement;
 
 import java.io.IOException;
-@Disabled
+
 @TeleOp
 public class DiffyCenterRotationCalibration extends OpMode {
     DiffySwerveDriver swerve;
@@ -21,7 +21,7 @@ public class DiffyCenterRotationCalibration extends OpMode {
     double currentTime;
     double deltaTime;
     boolean rotate;
-    double rotateVel = 6;
+    double rotateVel = -6;
     @Override
     public void init() {
         telemetryM = PanelsTelemetry.INSTANCE.getTelemetry();
