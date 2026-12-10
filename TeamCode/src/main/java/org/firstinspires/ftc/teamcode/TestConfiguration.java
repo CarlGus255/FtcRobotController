@@ -27,26 +27,31 @@ public class TestConfiguration extends OpMode {
         }
 
         motorPower = gamepad1.left_stick_y;
+        telemetry.addData("Motor Power is", motorPower);
 
         if (mode%8 == 0) {
             telemetry.addData("This is ltm", "");
             telemetry.addData("Encoder is", swerve.ltm.getCurrentPosition());
             swerve.ltm.setPower(motorPower);
+            telemetry.addData("Motor is set to", swerve.ltm.getPower());
         }
         if (mode%8 == 1) {
             telemetry.addData("This is lbm", "");
             telemetry.addData("Encoder is", swerve.lbm.getCurrentPosition());
             swerve.lbm.setPower(motorPower);
+            telemetry.addData("Motor is set to", swerve.lbm.getPower());
         }
         if (mode%8 == 2) {
             telemetry.addData("This is rtm", "");
             telemetry.addData("Encoder is", swerve.rtm.getCurrentPosition());
             swerve.rtm.setPower(motorPower);
+            telemetry.addData("Motor is set to", swerve.rtm.getPower());
         }
         if (mode%8 == 3) {
             telemetry.addData("This is rbm", "");
             telemetry.addData("Encoder is", swerve.rbm.getCurrentPosition());
             swerve.rbm.setPower(motorPower);
+            telemetry.addData("Motor is set to", swerve.rbm.getPower());
         }
         if (mode%8 == 4) {
             telemetry.addData("This is shooter", "");

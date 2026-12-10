@@ -8,6 +8,7 @@ import org.firstinspires.ftc.teamcode.teamcode.TimerImplement;
 public class TestMaxRPMShooter extends OpMode {
     MotorsBioBuzz motors;
     TimerImplement shootTimer;
+    DiffySwerveDriver swerve;
 
     // Manual Inputs to test
     double manualTargetX = 2.0; // Distance in meters
@@ -33,6 +34,9 @@ public class TestMaxRPMShooter extends OpMode {
         motors = new MotorsBioBuzz();
         motors.init(hardwareMap);
         shootTimer = new TimerImplement();
+
+        swerve = new DiffySwerveDriver();
+        swerve.init(hardwareMap);
     }
 
     @Override
@@ -41,6 +45,14 @@ public class TestMaxRPMShooter extends OpMode {
         telemetry.addLine("Gamepad 1 'A': Toggle Auto Aim");
         telemetry.addLine("Gamepad 1 'B': Toggle AprilTag vs Manual Target");
         telemetry.addLine("Gamepad 2 'Y': Toggle Max RPM vs Max Height Model");
+        if (gamepad1.xWasPressed()) {
+            motors.blueTeam = !motors.blueTeam;
+        }
+        if (motors.blueTeam) {
+            telemetry.addData("We are: ", "Blue Team");
+        } else {
+            telemetry.addData("We are: ", "Red Team");
+        }
         telemetry.update();
     }
     /*
@@ -54,6 +66,7 @@ public class TestMaxRPMShooter extends OpMode {
      *
      * GAMEPAD 2:
      * - Y: Toggle Shooting Model (Max RPM vs Max Height)
+     * - X: Toggle Turret Auto Center;
      *
      * - D-Pad Up/Down: Increase/Decrease Manual Target Height (Y)
      * - D-Pad Left/Right: Decrease/Increase Manual Target Distance (X)
@@ -64,9 +77,29 @@ public class TestMaxRPMShooter extends OpMode {
      */
     double offsetX = 0.2;
     double offsetY = 0.25;
+    boolean autoTurret;
+    double turretPower;
     @Override
     public void loop() {
         shootTimer.setTimer(getRuntime(), 1);
+        if (gamepad2.xWasPressed()) {
+            autoTurret = !autoTurret;
+        }
+        turretPower = gamepad2.left_stick_x;
+        //Turret Logic
+        if (autoTurret) {
+            //Auto Center turret
+            motors.updateTurret(swerve.angularRate());
+            motors.aimTurret();;
+            telemetry.addData("Horizontal Distance is", motors.finalHorizontalDist);
+            telemetry.addData("Auto Centering", "");
+            telemetry.addData("Turret Error is", (motors.getRobotAprilPos()[3]));
+            telemetry.addData("Using the Feed forward", motors.useTurretFeedForward);
+        } else {
+            //Manual Center Fallback
+            motors.runTurret(turretPower);
+            telemetry.addData("Manual Centering", "");
+        }
 
         // --- MUST READ TAGS FIRST ---
         motors.readTags();

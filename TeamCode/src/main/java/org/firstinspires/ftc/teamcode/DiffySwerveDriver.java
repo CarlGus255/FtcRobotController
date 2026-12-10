@@ -1,4 +1,5 @@
 package org.firstinspires.ftc.teamcode;
+
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
@@ -26,6 +27,7 @@ public class DiffySwerveDriver {
     DiffySwervePod leftPod;
     DiffySwervePod rightPod;
     GoBildaPinpointDriver ppo;
+
     public double[] setArrayConstants(double v1, double v2, double v3, double v4, double v5, double v6) {
         double[] arrayConstants = new double[6];
         arrayConstants[0] = v1;
@@ -36,15 +38,17 @@ public class DiffySwerveDriver {
         arrayConstants[5] = v6;
         return arrayConstants;
     }
+
     double[] leftRotationPIDConstants;
     double[] rightRotationPIDConstants;
     double[] leftHomingPIDConstants;
     double[] rightHomingPIDConstants;
+
     public void init(HardwareMap hwMap) {
         leftPodRotatePID = new PIDFImplement();
-        leftRotationPIDConstants = setArrayConstants(0.02, 0, 0.0003,0, 0, 0.005);
+        leftRotationPIDConstants = setArrayConstants(0.02, 0, 0.0003, 0, 0, 0.005);
         rightPodRotatePID = new PIDFImplement();
-        rightRotationPIDConstants = setArrayConstants(0.02, 0, 0.0003,0, 0.1, 0.005);
+        rightRotationPIDConstants = setArrayConstants(0.02, 0, 0.0003, 0, 0.1, 0.005);
         leftPodHomingPID = new PIDFImplement();
         leftHomingPIDConstants = setArrayConstants(0.01, 0.1, 0, 0, 0.05, 0.01);
         rightPodHomingPID = new PIDFImplement();
@@ -86,14 +90,16 @@ public class DiffySwerveDriver {
         rightPodOffsets = new double[2];
         rightPodOffsets[0] = 0.012;
         rightPodOffsets[1] = -0.167;
-
     }
+
     public void debugLeftWheel(double translation, double rotation) {
         leftPod.setTranslation(translation);
         leftPod.rotation = rotation;
     }
+
     double headingZeroOffset = 0;
     double[] robotPos;
+
     public void updateSwerve(double deltaTime) {
         leftPod.updatePod(deltaTime);
         rightPod.updatePod(deltaTime);
@@ -103,35 +109,41 @@ public class DiffySwerveDriver {
         robotPos[2] = ppo.getHeading(AngleUnit.DEGREES) + headingZeroOffset;
         robotPos[3] = ppo.getHeading(UnnormalizedAngleUnit.DEGREES) + headingZeroOffset;
     }
+
     double headingNormalizedZeroOffset;
+
     public void resetHeading() {
-        headingZeroOffset = - robotPos[2];
-        headingNormalizedZeroOffset = - robotPos[3];
+        headingZeroOffset = -robotPos[2];
+        headingNormalizedZeroOffset = -robotPos[3];
     }
-    public void vectorBotRough (double angle, double power, double rotation, double angleOffset) {
+
+    public void vectorBotRough(double angle, double power, double rotation, double angleOffset) {
         leftPod.vectorPod(angle - angleOffset, power + rotation);
         rightPod.vectorPod(-angle + angleOffset, power - rotation);
     }
+
     double forwardVel;
     double strafeVel;
     double rotateVel;
     double lX;
     double lY;
-    double[] leftPodOffsets; //(x,y) in m. X is facing forward, Y is facing laterally left.
+    double[] leftPodOffsets;
     double rX;
     double rY;
     double[] rightPodOffsets;
     double leftPodTargetHeading;
     double rightPodTargetHeading;
     private static final double deadBand = 0.03;
-    double podHeadingErrorAVG;
+
+    // NOTE: podHeadingErrorAVG and its use in driveBot() have been removed.
+    // Alignment-based speed limiting now happens per-pod inside vectorPod().
+
     public void driveBot(double fV, double sV, double rV) {
-        podHeadingErrorAVG = (leftPod.headingError + rightPod.headingError)/2;
-
-        forwardVel = Math.cos(Math.toRadians(podHeadingErrorAVG)) * fV;
-        strafeVel = Math.cos(Math.toRadians(podHeadingErrorAVG)) * sV;
-        rotateVel = Math.cos(Math.toRadians(podHeadingErrorAVG)) * rV;
-
+        // No cosine scaling here. Command the true desired velocity; each pod's
+        // vectorPod() handles normal/reversed choice and alignment speed limit.
+        forwardVel = fV;
+        strafeVel = sV;
+        rotateVel = rV;
 
         lX = forwardVel - leftPodOffsets[1] * rotateVel;
         lY = strafeVel + leftPodOffsets[0] * rotateVel;
@@ -139,16 +151,10 @@ public class DiffySwerveDriver {
         rX = forwardVel - rightPodOffsets[1] * rotateVel;
         rY = strafeVel + rightPodOffsets[0] * rotateVel;
 
-        if (
-            Math.abs(lX )> deadBand ||
-            Math.abs(lY) > deadBand
-        ) {
+        if (Math.abs(lX) > deadBand || Math.abs(lY) > deadBand) {
             leftPodTargetHeading = Math.toDegrees(Math.atan2(lY, lX));
         }
-        if (
-            Math.abs(rX) > deadBand ||
-            Math.abs(rY) > deadBand
-        ) {
+        if (Math.abs(rX) > deadBand || Math.abs(rY) > deadBand) {
             rightPodTargetHeading = Math.toDegrees(Math.atan2(rY, rX));
         }
 
@@ -161,32 +167,22 @@ public class DiffySwerveDriver {
                 Math.hypot(rY, rX)
         );
     }
-    private double normalize180(double angle) {
-        return ((angle + 180) % 360 + 360) % 360 - 180;
-    }
-    public void driveBotFieldCentricHeadingLock (double fV, double sV, double deltaTime) {
-        /*
-        calculatedHeading = robotPos[2] + headingOffset;
-        headingError = seekHeading - calculatedHeading;
-        if (headingError < -360) {
-            headingOffset += 360;
-        }
-        if (headingError > 360) {
-            headingOffset -= 360;
-        }
-        calculatedHeading = robotPos[2] + headingOffset;
-        headingError = seekHeading - calculatedHeading;
-         */
+
+    public void driveBotFieldCentricHeadingLock(double fV, double sV, double deltaTime) {
         headingError = seekHeading - robotPos[3];
         driveFieldCentric(fV, sV, headingPID.PIDFOutPut(headingError, deltaTime));
     }
+
     boolean read;
     double headingPos;
+
     public double angularRate() {
         return ppo.getHeadingVelocity(UnnormalizedAngleUnit.DEGREES);
     }
+
     double angRateThresh = 10;
-    public void driveBotFieldCentricDriveChangeLock (double fV, double sV, double rotate, double deltaTime) {
+
+    public void driveBotFieldCentricDriveChangeLock(double fV, double sV, double rotate, double deltaTime) {
         if (Math.abs(rotate) > deadBand) {
             if (read) {
                 read = false;
@@ -204,38 +200,41 @@ public class DiffySwerveDriver {
             driveBotFieldCentricHeadingLock(fV, sV, deltaTime);
         }
     }
+
     double seekHeading;
     double headingError;
     double headingOffset;
     double calculatedHeading;
+
     public void changeHeading(double delta) {
         seekHeading += delta;
     }
+
     double robotXV;
     double robotYV;
+
     public void driveFieldCentric(
             double fieldForward,
             double fieldStrafe,
             double rotation
     ) {
-        // Pinpoint heading in degrees -> radians
         double heading = Math.toRadians(robotPos[2]);
 
         double cos = Math.cos(heading);
         double sin = Math.sin(heading);
 
-        // Convert field-centric commands to robot-centric commands
         double robotForward =
                 fieldForward * cos + fieldStrafe * sin;
 
         double robotStrafe =
                 -fieldForward * sin + fieldStrafe * cos;
 
-        // Use your existing, working inverse kinematics
         driveBot(robotForward, robotStrafe, rotation);
     }
+
     double ppoX = 182;
     double ppoY = -98;
+
     public void changePPOOffsets(double changeX, double changeY) {
         ppoX += changeX;
         ppoY += changeY;

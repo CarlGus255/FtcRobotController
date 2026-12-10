@@ -99,6 +99,7 @@ public class BioBuzzTeleOpReal extends OpMode {
         if (gamepad1.xWasPressed()) {
             fieldCentric = !fieldCentric;
         }
+        telemetry.addData("Field Centric is", fieldCentric);
         if (gamepad1.aWasPressed()) {
             swerve.resetHeading();
         }
@@ -119,7 +120,7 @@ public class BioBuzzTeleOpReal extends OpMode {
         //Intake
         if (gamepad2.left_trigger_pressed) {
             motors.transfer = true;
-            motors.powerTransfer(0.5 * gamepad2.left_trigger);
+            motors.powerTransfer(0.1 * gamepad2.left_trigger);
             motors.closeGate();
             motors.intake.setPower(-1 * gamepad2.left_trigger);
         }
@@ -162,10 +163,10 @@ public class BioBuzzTeleOpReal extends OpMode {
                 swerve.driveBot(-gamepad1.left_stick_y, -gamepad1.left_stick_x, -gamepad1.right_stick_x * offset);
                 telemetry.addData("Robot Centric","");
             } else if (fieldCentric) {
-                //swerve.driveFieldCentric(-gamepad1.left_stick_y, -gamepad1.left_stick_x, -gamepad1.right_stick_x * offset);
+                swerve.driveFieldCentric(-gamepad1.left_stick_y, -gamepad1.left_stick_x, -gamepad1.right_stick_x * offset);
                 //swerve.driveBotFieldCentricHeadingLock(-gamepad1.left_stick_y, -gamepad1.left_stick_x, deltaTime);
                 //swerve.changeHeading(-gamepad1.right_stick_x * 12);
-                swerve.driveBotFieldCentricDriveChangeLock(-gamepad1.left_stick_y, -gamepad1.left_stick_x, -gamepad1.right_stick_x * offset, deltaTime);
+                // swerve.driveBotFieldCentricDriveChangeLock(-gamepad1.left_stick_y, -gamepad1.left_stick_x, -gamepad1.right_stick_x * offset, deltaTime);
                 telemetry.addData("Field Centric","");
                 telemetry.addData("angRateThresh is", swerve.angRateThresh);
                 /*
@@ -210,7 +211,7 @@ public class BioBuzzTeleOpReal extends OpMode {
         }
 
         //Hood and flywheel and turret logic
-        turretPower = gamepad2.left_stick_x;
+        turretPower = gamepad2.left_stick_x * 0.15;
         telemetry.addData("Turret Power", turretPower);
         if (gamepad2.leftBumperWasPressed()) {
             hoodPos += 2;
@@ -289,80 +290,65 @@ public class BioBuzzTeleOpReal extends OpMode {
             setMode = false;
         }
          */
+
+        //Determine if its necessary to read tags, then read once in the loop
+        if (autoTurret || autoAim) {
+            motors.readTags();
+        }
+
+        //Turret Logic
+        if (autoTurret) {
+            //Auto Center turret
+            motors.updateTurret(swerve.angularRate());
+            motors.aimTurret();;
+            telemetry.addData("Horizontal Distance is", motors.finalHorizontalDist);
+            telemetry.addData("Auto Centering", "");
+            telemetry.addData("Turret Error is", (motors.getRobotAprilPos()[3]));
+            telemetry.addData("Using the Feed forward", motors.useTurretFeedForward);
+        } else {
+            //Manual Center Fallback
+            motors.runTurret(turretPower);
+            telemetry.addData("Manual Centering", "");
+        }
+
+        //Flywheel and hood logic
         if (shoot && !autoAim) {
             motors.runShooterRPM(setShooter);
             telemetry.addData("Set Shooter RPM is", setShooter);
             motors.setHoodAngle(hoodPos);
-            motors.runTurret(turretPower);
-            telemetry.addData("Manual Centering", "");
         } else if (shoot && autoAim) {
             motors.readTags();
+            //Auto Aim Flywheel
             if (motors.detectedAprilTag()) {
+                //If we have april tag values
                 motors.calculateMaxRPMShot(motors.finalHorizontalDist, 1.2);
                 telemetry.addData("APRIL TAG FOUND", "");
-                if (autoTurret) {
-                    motors.runTurret(turretPID.PIDFOutPut(motors.getRobotAprilPos()[3], deltaTime));
-                    telemetry.addData("Horizontal Distance is", motors.finalHorizontalDist);
-                    telemetry.addData("Auto Centering", "");
-                    telemetry.addData("Turret Error is", (motors.getRobotAprilPos()[3]));
-                }
-                motors.runTurret(turretPower);
-                telemetry.addData("Manual Centering", "");
             } else {
+                //No april tag values
                 motors.calculateMaxRPMShot(1.5, 1.2);
                 telemetry.addData("APRIL TAG MISSING", "Shooting 1.5 Meters Away");
-                motors.runTurret(turretPower);
                 telemetry.addData("Manual Centering", "");
             }
+            //Update hood and shooter
             motors.runShooterRPM(-motors.getTargetFlywheel() * 10 / 8);
             motors.setHoodAngle(motors.getHoodDeg());
             telemetry.addData("Set Flywheel RPM is", motors.getTargetFlywheel());
         }
          else {
             motors.runShooterRPM(0);
-            motors.runTurret(turretPower);
             motors.setHoodAngle(hoodPos);
         }
 
 
         motors.update(getRuntime());
-
         swerve.updateSwerve(deltaTime);
 
-            telemetry.addData("Robot X is", swerve.robotPos[0]);
-            telemetry.addData("Robot Y is", swerve.robotPos[1]);
-            telemetry.addData("Robot Heading is", swerve.robotPos[2]);
-            telemetry.addData("Angular Rate is", swerve.angularRate());
+        telemetry.addData("Robot X is", swerve.robotPos[0]);
+        telemetry.addData("Robot Y is", swerve.robotPos[1]);
+        telemetry.addData("Robot Heading is", swerve.robotPos[2]);
+        telemetry.addData("Angular Rate is", swerve.angularRate());
 
-
-            /*
-            for (int i = 0; i<motors.cellValues.length; i++) {
-                if (motors.cellNum == i) {
-                    telemetry.addData("Selected Cell" + i + "Value is", motors.cellValues[i]);
-                } else {
-                    telemetry.addData("Cell" + i + "Value is", motors.cellValues[i]);
-                }
-            }
-
-            telemetry.addData("Spindex Encoder", motors.spindexPos);
-            //telemetry.addData("Spindex Mode", motors.spindex.getMode());
-
-            telemetry.addData("Spindex set pos is", motors.spindexSetPos);
-            telemetry.addData("Jam is", motors.jam);
-            telemetry.addData("Homing spindex", motors.spindexHoming);
-            telemetry.addData("Error is", motors.spindexError);
-            telemetry.addData("Run Mode is", motors.spindex.getMode());
-            telemetry.addData("Spindex run power is", motors.runPower);
-
-            telemetry.addData("Shooter RPM is", motors.getShooterRPM());
-            telemetry.addData("Delta Time is", deltaTime);
-
-        telemetry.addData("Debug Pollen is", pollen);
-        telemetry.addData("setCell is", motors.setCell);
-        telemetry.addData("Cell num raw is", motors.cellNumRaw);
-             */
-
-            telemetry.update();
+        telemetry.update();
 
     }
     boolean pollen;

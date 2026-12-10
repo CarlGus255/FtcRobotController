@@ -1,4 +1,5 @@
 package org.firstinspires.ftc.teamcode;
+
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DigitalChannel;
@@ -16,15 +17,20 @@ public class DiffySwervePod {
     PIDFImplement homingPID;
     double[] rotationPIDConstants;
     double[] homingPIDConstants;
-    public void driveMotorInRange (DcMotorEx motor, double power, double lowPercent, double highPercent) {
+
+    public void driveMotorInRange(DcMotorEx motor, double power, double lowPercent, double highPercent) {
         double clippedPower;
-        if (power >= 0) {
+        if (power >= 0.02) {
             clippedPower = Math.max(lowPercent, Math.min(highPercent, power));
-        } else {clippedPower = -Math.max(lowPercent, Math.min(highPercent, -power));
+        } else if (power <- 0.02){
+            clippedPower = -Math.max(lowPercent, Math.min(highPercent, -power));
+        } else {
+            clippedPower = 0;
         }
         motor.setPower(clippedPower);
     }
-    public DiffySwervePod (
+
+    public DiffySwervePod(
             DcMotorEx topMotor,
             DcMotorEx bottomMotor,
             DigitalChannel homingSwitch,
@@ -57,9 +63,10 @@ public class DiffySwervePod {
                 homingPIDConstants[5]
         );
     }
+
     double scale = 1;
     double translationBound = 1.0;
-    double rotationBound = 2.0; // Ensure your kinematics expect rotation to be weighted higher
+    double rotationBound = 2.0;
     double motorPowerMax = 0.9;
 
     public void driveMotors() {
@@ -76,24 +83,22 @@ public class DiffySwervePod {
             rawBottom = (rawBottom / maxRequested) * motorPowerMax;
         }
 
-        // 5. Send optimized power to the motor controllers
         driveMotorInRange(topMotor, rawTop, 0.02, 0.9);
         driveMotorInRange(bottomMotor, rawBottom, 0.02, 0.9);
-        /*
-        topMotor.setPower(rawTop);
-        bottomMotor.setPower(rawBottom);
-         */
     }
+
     public void oldDriveMotors() {
         topMotor.setPower(translation + rotation);
         bottomMotor.setPower(translation - rotation);
     }
+
     public void debugWheel(double debugTranslation, double debugRotation) {
         topMotor.setPower(debugTranslation + debugRotation);
         bottomMotor.setPower(-debugTranslation + debugRotation);
         translation = debugTranslation;
         rotation = debugRotation;
     }
+
     public void resetEncoders() {
         topMotor.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
         bottomMotor.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
@@ -101,24 +106,32 @@ public class DiffySwervePod {
         topMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         bottomMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
     }
+
     double heading;
-    double headingGearRatio = (384.5) * (2); //Ticks per rev * belt ratio
+    double headingGearRatio = (384.5) * (2);
+
     public void computeHeadingDegree() {
-        heading = ((topMotorPos + bottomMotorPos)/(2*headingGearRatio))*360;
+        heading = ((topMotorPos + bottomMotorPos) / (2 * headingGearRatio)) * 360;
     }
+
     double topMotorPos;
     double bottomMotorPos;
     double setHeading;
+
     public void setHeading(double setHeadingValue) {
         setHeading = setHeadingValue;
     }
+
     double translation;
+
     public void setTranslation(double translationValue) {
         translation = translationValue;
     }
+
     double rotation;
     boolean homing;
     boolean initialState;
+
     public void homePod(double numPoints) {
         resetEncoders();
 
@@ -141,10 +154,13 @@ public class DiffySwervePod {
         lastEdgeHeadingValue = 600;
         detections = 0;
     }
+
     int homingDirection = 1;
+
     public void switchHomingDirection() {
         homingDirection *= -1;
     }
+
     boolean currentState;
     boolean lastState;
     boolean edgeDetected;
@@ -168,13 +184,13 @@ public class DiffySwervePod {
     double centerValue;
     double homingError;
     double headingError;
+
     public void updatePod(double deltaTime) {
         bottomMotorPos = bottomMotor.getCurrentPosition();
         topMotorPos = topMotor.getCurrentPosition();
         computeHeadingDegree();
         headingError = setHeading - heading;
 
-        // Normalize error to [-180, 180].
         headingError = normalize180(headingError);
         if (!homing) {
             rotation = rotationPID.PIDFOutPut((headingError), deltaTime);
@@ -185,7 +201,6 @@ public class DiffySwervePod {
             detectedThreshold = false;
 
             if (detections < numPoints) {
-                //If we aren't fully homed
                 currentState = homingSwitch.getState();
                 if (currentState != lastState) {
                     edgeDetected = true;
@@ -208,32 +223,27 @@ public class DiffySwervePod {
                     }
                 }
                 rotation = homingDirection * homingSpeed;
-            } else if(!homingRunToCenter) {
+            } else if (!homingRunToCenter) {
                 rotation = 0;
-                //Calculate the average value of the detections
-                for (int i = 0; i<homingDetections.size(); i++) {
+                for (int i = 0; i < homingDetections.size(); i++) {
                     homePosSum += homingDetections.get(i);
-                    homePosNum ++;
+                    homePosNum++;
                 }
-                homeDetMeanValue = homePosSum/homePosNum;
-                //Split into upper and lower values
-                for (int i = 0; i<homingDetections.size(); i++) {
+                homeDetMeanValue = homePosSum / homePosNum;
+                for (int i = 0; i < homingDetections.size(); i++) {
                     if (homingDetections.get(i) <= homeDetMeanValue) {
                         lowerAvgVal += homingDetections.get(i);
-                        lowerAvgNum ++;
+                        lowerAvgNum++;
                     }
                     if (homingDetections.get(i) > homeDetMeanValue) {
                         upperAvgVal += homingDetections.get(i);
-                        upperAvgNum ++;
+                        upperAvgNum++;
                     }
                 }
-                //Calculate the average lower value, upper value, and center of rotation
-                lowerAvgVal = lowerAvgVal/lowerAvgNum;
-                upperAvgVal = upperAvgVal/upperAvgNum;
-                centerValue = (lowerAvgVal + upperAvgVal)/2;
+                lowerAvgVal = lowerAvgVal / lowerAvgNum;
+                upperAvgVal = upperAvgVal / upperAvgNum;
+                centerValue = (lowerAvgVal + upperAvgVal) / 2;
 
-                //Fail safe - if the difference is too big, that means that it homed "Outside" the
-                //range of the sensor, and will end up 180 degrees off, so this compensates.
                 if (Math.abs(upperAvgVal - lowerAvgVal) > acceptableHomingRange) {
                     centerValue += 180;
                 }
@@ -241,7 +251,7 @@ public class DiffySwervePod {
             } else if (homingRunToCenter) {
                 homingError = centerValue - heading;
                 rotation = homingPID.PIDFOutPut(homingError, deltaTime);
-                if (Math.abs(homingError)  <= 0.5) {
+                if (Math.abs(homingError) <= 0.5) {
                     resetEncoders();
                     homing = false;
                 }
@@ -251,13 +261,14 @@ public class DiffySwervePod {
             lastState = currentState;
         }
     }
+
     /*
-    public void vectorPod(double angle, double translation) {
-        this.translation = translation;
-        setHeading = angle;
-
-    }
-
+     * FIX: choose normal/reversed target first, then apply a NON-NEGATIVE
+     * alignment factor to translation using the error of the chosen target.
+     *
+     * - Uses |chosenError| so the factor can never flip drive direction.
+     * - This replaces the old driveBot() cosine scaling that multiplied
+     *   forwardVel/strafeVel/rotateVel by cos(podHeadingErrorAVG).
      */
     public void vectorPod(double angle, double requestedTranslation) {
 
@@ -277,29 +288,34 @@ public class DiffySwervePod {
 
         // Choose the shortest steering path, with hysteresis
         if (!optimizedReversed) {
-
-            if (reversedErrorAbs + optimizationHysteresis
-                    < normalErrorAbs) {
+            if (reversedErrorAbs + optimizationHysteresis < normalErrorAbs) {
                 optimizedReversed = true;
             }
-
         } else {
-
-            if (normalErrorAbs + optimizationHysteresis
-                    < reversedErrorAbs) {
+            if (normalErrorAbs + optimizationHysteresis < reversedErrorAbs) {
                 optimizedReversed = false;
             }
         }
 
-        // Apply the chosen target and drive direction
+        // Apply the chosen target, drive direction, and alignment-based speed limit
+        double chosenError;
         if (optimizedReversed) {
             setHeading = reversedTarget;
+            chosenError = reversedError;
             translation = -requestedTranslation;
         } else {
             setHeading = normalTarget;
+            chosenError = normalError;
             translation = requestedTranslation;
         }
+
+        // Non-negative alignment factor in [0, 1].
+        // cos is even, so sign of chosenError does not matter.
+        // Clamped at 0 so we never drive backwards due to scaling.
+        double alignmentFactor = Math.max(0.0, Math.cos(Math.toRadians(chosenError)));
+        translation *= alignmentFactor;
     }
+
     //tracks which wheel direction is currently selected
     boolean optimizedReversed = false;
 
@@ -313,5 +329,4 @@ public class DiffySwervePod {
     private double normalize180(double angle) {
         return ((angle + 180) % 360 + 360) % 360 - 180;
     }
-
 }

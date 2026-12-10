@@ -39,7 +39,6 @@ import java.util.ArrayList;
 
 
 public class MotorsBioBuzz {
-    BioBuzzDiffySwerve diffy;
     DcMotorEx shooter;
     //DcMotorEx spindex;
     DcMotorEx intake;
@@ -87,7 +86,7 @@ public class MotorsBioBuzz {
 
 
         turretPID = new PIDFImplement();
-        turretPID.setConstants(0.1, 0, 0, 0, 0.1, 0.001);
+        turretPID.setConstants(0.013, 0, 0.0005, 0, 0.1, 0.0005);
 
         spindexStallTimer = new TimerImplement();
         spindexValueTimer = new TimerImplement();
@@ -123,7 +122,6 @@ public class MotorsBioBuzz {
         rTurret.setDirection(DcMotorSimple.Direction.REVERSE);
         //spindex.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
 
-        diffy = new BioBuzzDiffySwerve(hwMap);
 
         //turretRange[0] = -200;
         //turretRange[1] = 200;
@@ -140,7 +138,7 @@ public class MotorsBioBuzz {
     /**
      * Gate Code
      */
-    double gateClosedPos = 0.2;
+    double gateClosedPos = 0.25;
     double gateOpenPos = 0;
     boolean gateOpen = false;
     public void toggleGate() {
@@ -200,17 +198,15 @@ public class MotorsBioBuzz {
         shooter.setVelocity(RPM * ((double) 28 /60));
     }
 
-
-    double turretPower;
-    double turretError;
-
-
     /**
      * Turret Code
      */
-    final double upperTurretLimit = 10000;
-    final double lowerTurretLimit = -7000;
+    double turetPos;
+    double turretGearing = 0.3333;
+    final double upperTurretLimit = 13000;
+    final double lowerTurretLimit = -13000;
     public void runTurret(double power) {
+        turetPos = transferMotorLeft.getCurrentPosition() * turretGearing/8192 * 360; //Converts to degrees of rotation
         //Encoder is in left transfer
         //Upper limit 10000
         //Lower limit -7000
@@ -221,10 +217,35 @@ public class MotorsBioBuzz {
         if (power < 0 && transferMotorLeft.getCurrentPosition() <= lowerTurretLimit) {
             power = 0;
         }
+        power = Math.max(-0.5, Math.min(0.5, power));
         lTurret.setPower(power);
         rTurret.setPower(power);
     }
+    double turretError;
+    double feedForward;
+    double feedForwardConstant = 0.00133;
 
+    boolean useTurretFeedForward = true;
+    public void updateTurret(double angularRate) {
+        feedForward = angularRate;
+    }
+    double ff;
+    public void aimTurret() {
+        if (detectedAprilTag()) {
+            turretError = -aprilPos[0];
+        } else {
+            turretError = 0;
+        }
+        if (useTurretFeedForward) {
+            ff = feedForward * feedForwardConstant;
+        } else {
+            ff = 0;
+        }
+        runTurret(turretPID.PIDFOutPut(turretError, deltaTime) + ff);
+    }
+    public void updateFeedForward () {
+
+    }
 
     /**
      *
@@ -327,7 +348,7 @@ public class MotorsBioBuzz {
 
         //Set direction and scale
         hoodPos = (angle/200) + 0.5;
-        
+
         hood.setPosition(hoodPos);
     }
 
@@ -537,7 +558,7 @@ public class MotorsBioBuzz {
             targetRPM = 0;
         }
     }
-    
+
     double g = 9.81;
     double angle;
     public void updateLaunchAngle(double xDist, double yDist) {

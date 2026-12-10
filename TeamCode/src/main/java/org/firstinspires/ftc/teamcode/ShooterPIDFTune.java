@@ -11,18 +11,29 @@ import org.firstinspires.ftc.teamcode.teamcode.PIDFImplement;
 public class ShooterPIDFTune extends OpMode {
     MotorsBioBuzz motors;
     TelemetryManager telemetryM;
-    PIDFImplement turretPID;
+    DiffySwerveDriver swerve;
 
     @Override
     public void init() {
         motors = new MotorsBioBuzz();
         motors.init(hardwareMap);
 
-        turretPID = new PIDFImplement();
-        turretPID.setConstants(0, 0, 0, 0, 0.1, 0.01);
-
         telemetryM = PanelsTelemetry.INSTANCE.getTelemetry();
     }
+
+    @Override
+    public void init_loop() {
+        if (gamepad1.xWasPressed()) {
+            motors.blueTeam = !motors.blueTeam;
+        }
+        if (motors.blueTeam) {
+            telemetry.addData("We are: ", "Blue Team");
+        } else {
+            telemetry.addData("We are: ", "Red Team");
+        }
+        super.init_loop();
+    }
+
     int selectedConstant = 0;
     double change = 0.5;
     double setRPM = -3000;
@@ -112,30 +123,42 @@ public class ShooterPIDFTune extends OpMode {
             motors.runShooterRPM(0);
             //Forward
             telemetry.addData("Forward PID", "");
-            turretPID.tuneConstants(gamepad2.dpadRightWasPressed(), gamepad2.dpadLeftWasPressed());
-            turretPID.changeMode(gamepad2.dpadUpWasPressed(), gamepad2.dpadDownWasPressed());
-            telemetry.addData("PID mode is", turretPID.getMode());
-            if (turretPID.getMode() % 4 == 0) {
-                telemetry.addData("KP is", turretPID.getkP());
+            motors.turretPID.tuneConstants(gamepad2.dpadRightWasPressed(), gamepad2.dpadLeftWasPressed());
+            motors.turretPID.changeMode(gamepad2.dpadUpWasPressed(), gamepad2.dpadDownWasPressed());
+            telemetry.addData("PID mode is", motors.turretPID.getMode());
+            if (motors.turretPID.getMode() % 4 == 0) {
+                telemetry.addData("KP is", motors.turretPID.getkP());
             }
-            if (turretPID.getMode() % 4 == 1) {
-                telemetry.addData("KI is", turretPID.getkI());
+            if (motors.turretPID.getMode() % 4 == 1) {
+                telemetry.addData("KI is", motors.turretPID.getkI());
             }
-            if (turretPID.getMode() % 4 == 2) {
-                telemetry.addData("KD is", turretPID.getkD());
+            if (motors.turretPID.getMode() % 4 == 2) {
+                telemetry.addData("KD is", motors.turretPID.getkD());
             }
-            if (turretPID.getMode() % 4 == 3) {
-                telemetry.addData("KF is", turretPID.getkF());
+            if (motors.turretPID.getMode() % 4 == 3) {
+                telemetry.addData("KF is", motors.turretPID.getkF());
             }
 
-            if (motors.detectedAprilTag()) {
-                turretError = motors.getRobotAprilPos()[3];
-            } else {
-                turretError = 0;
+            //motors.runTurret(motors.turretPID.PIDFOutPut(turretError, deltaTime));
+            telemetry.addData("Error is", motors.turretError);
+
+            if (gamepad1.dpadUpWasPressed()) {
+                motors.useTurretFeedForward = !motors.useTurretFeedForward;
             }
-            motors.runTurret(turretPID.PIDFOutPut(turretError, deltaTime));
-            telemetry.addData("Error is", turretError);
+            if (gamepad1.dpadLeftWasPressed()) {
+                motors.feedForwardConstant -= 0.0005;
+            }
+            if (gamepad1.dpadRightWasPressed()) {
+                motors.feedForwardConstant += 0.0005;
+            }
+            telemetry.addData("Using FeedForward Constant", motors.useTurretFeedForward);
+            telemetry.addData("FeedForward Constant Is", motors.feedForwardConstant);
+            //telemetry.addData("Angular Rate is", motors.swerve.angularRate());
+            telemetry.addData("Feed Forward is", motors.ff);
+            motors.updateTurret(swerve.angularRate());
+            motors.aimTurret();
         }
+        motors.update(getRuntime());
         telemetryM.update();
         telemetry.update();
     }

@@ -13,7 +13,7 @@ public class AutoBioBuzz extends OpMode {
     DiffySwerveDriver swerve;
     MotorsBioBuzz motors;
     double currentTime;
-    double shootRPM = -3600;
+    double shootRPM = -4800;
     TimerImplement shootTimer;
     TimerImplement driveTimer;
 
@@ -66,7 +66,7 @@ public class AutoBioBuzz extends OpMode {
     double offset = 5;
     boolean fieldCentric;
     double spindexDirection = 0;
-    double hoodPos = 56;
+    double hoodPos = 62;
     double intakePower;
     double indexPower;
     boolean forward;
@@ -83,18 +83,18 @@ public class AutoBioBuzz extends OpMode {
         lastTime = currentTime;
         motors.updateDeltaTime(deltaTime);
 
-        shootTimer.setTimer(currentTime, 10);
+        shootTimer.setTimer(currentTime, 4);
         motors.openGate();
         shooterError = Math.abs(motors.getShooterRPM() - shootRPM);
         telemetry.addData("Shoot Error is", shooterError);
 
         if (!shootTimer.timeMet) {
             motors.runShooterRPM(shootRPM);
-            if (!autoSet && shooterError < 220) {
+            if (!autoSet && shooterError < 75) {
                 motors.transfer = true;
                 //motors.decrementSpindex(6);
                 //autoSet = true;
-                motors.powerTransfer(1);
+                motors.powerTransfer(0.6);
                 motors.openGate();
             }
         } else {

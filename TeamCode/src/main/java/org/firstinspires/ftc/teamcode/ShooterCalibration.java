@@ -44,12 +44,23 @@ public class ShooterCalibration extends OpMode {
         }
         telemetry.addData("Hood angle is", hoodAngle);
         telemetry.addData("Servo set position is", motors.hood.getPosition());
+
+        if (gamepad1.xWasPressed()) {
+            motors.blueTeam = !motors.blueTeam;
+        }
+        if (motors.blueTeam) {
+            telemetry.addData("We are: ", "Blue Team");
+        } else {
+            telemetry.addData("We are: ", "Red Team");
+        }
+
         motors.setHoodAngle(hoodAngle);
+        motors.transfer = true;
         super.init_loop();
     }
 
     double hoodAngle = 62;
-    double motorRPM = 0;
+    double flywheelRPM = 0;
     boolean shootingSequence;
     boolean startShootingSequence;
     double minimumRPM;
@@ -62,11 +73,12 @@ public class ShooterCalibration extends OpMode {
     double targetX = 1;
     double targetY = 1.25;
     double maxDiff = 0.05;
-    boolean pulseTransfer;
+    boolean pulseTransfer = false;
+    double motorRPM;
     @Override
     public void loop() {
         motors.readTags();
-        shootTimer.setTimer(getRuntime(), 1);
+        shootTimer.setTimer(getRuntime(), 2);
         if (gamepad2.bWasPressed()) {
             pulseTransfer = !pulseTransfer;
         }
@@ -95,10 +107,10 @@ public class ShooterCalibration extends OpMode {
         telemetry.addData("Multiplier is", multiplier);
 
         if (gamepad1.dpadLeftWasPressed()) {
-            motorRPM += multiplier;
+            flywheelRPM += multiplier;
         }
         if (gamepad1.dpadRightWasPressed()) {
-            motorRPM -= multiplier;
+            flywheelRPM -= multiplier;
         }
 
 
@@ -140,6 +152,8 @@ public class ShooterCalibration extends OpMode {
         }
         telemetry.addData("RPM offset is", motors.rpmOffset);
 
+        motorRPM = flywheelRPM * 10/8;
+
         //Power Shooter
         if (testAutoShoot && !testAprilShoot) {
             motors.updateShooter(targetX, targetY, maxDiff);
@@ -162,19 +176,21 @@ public class ShooterCalibration extends OpMode {
             telemetry.addData("Current RPM", Math.abs(motors.getShooterRPM()) * 8/10);
         }
         else {
-            motors.runShooterRPM(motorRPM * 10 / 8);
+            motors.runShooterRPM(motorRPM);
             motors.setHoodAngle(hoodAngle);
             telemetry.addData("Set Hood Angle is", hoodAngle);
-            telemetry.addData("Set Motor RPM is", -motorRPM);
+            telemetry.addData("Set Motor RPM is", -flywheelRPM);
         }
 
         //Start the shooting sequence
         if (gamepad1.xWasPressed()) {
             startShootingSequence = true;
         }
+        telemetry.addData("Start shooting sequence", startShootingSequence);
+        telemetry.addData("Shooter Error", Math.abs(motors.getShooterRPM() - motorRPM));
         //Wait for it to be in range before starting
         if (startShootingSequence) {
-            if ((Math.abs(motors.getShooterRPM() - motorRPM * 10/8) <= 35 && !testAutoShoot) || (Math.abs(motors.getShooterRPM() - -motors.getTargetFlywheel() * 10/8) <= 35 && testAutoShoot)) {
+            if ((Math.abs(motors.getShooterRPM() - motorRPM) <= 35)) {
                 startShootingSequence = false;
                 shootingSequence = true;
                 shootTimer.resetTimer();
@@ -184,6 +200,7 @@ public class ShooterCalibration extends OpMode {
         }
         //While shooting
         if (shootingSequence) {
+            telemetry.addData("RPM met", "");
             if (!shootTimer.timeMet) {
                 //Run transfer and record lowest velocity for rpm min
                 if (pulseTransfer) {
@@ -202,6 +219,8 @@ public class ShooterCalibration extends OpMode {
                 motors.powerTransfer(0);
                 shootingSequence = false;
             }
+        } else {
+            motors.powerTransfer(gamepad1.left_trigger - gamepad1.right_trigger);
         }
         telemetry.addData("Lowest RPM is", -minimumRPM * 8/10);
 
@@ -221,6 +240,7 @@ public class ShooterCalibration extends OpMode {
         telemetry.addData("FinalHorizontalDist", motors.finalHorizontalDist);
 
         telemetry.addData("Shot number", shotNum);
+        motors.update(getRuntime());
 
         logger.log(-motors.getShooterRPM() * 8/10, shotNum, hoodAngle);
     }
