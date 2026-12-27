@@ -214,7 +214,7 @@ public class TestMaxRPMShooter extends OpMode {
         telemetry.addData("Current Motor RPM", "%.0f", Math.abs(motors.getShooterRPM()));
         telemetry.addData("Ready to Shoot?", Math.abs(Math.abs(motors.getShooterRPM()) - Math.abs(-motors.getTargetFlywheel() * 10 / 8)) <= 50 ? "YES" : "SPINNING UP...");
         telemetry.addData("Shot Number", shotNum);
-        motors.update(getRuntime());
+        motors.update(getRuntime(), swerve.angularRate());
         telemetry.update();
     }
 }

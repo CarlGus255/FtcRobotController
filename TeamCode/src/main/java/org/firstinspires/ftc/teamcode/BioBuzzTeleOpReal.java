@@ -20,9 +20,9 @@ public class BioBuzzTeleOpReal extends OpMode {
     private static final long TELEMETRY_INTERVAL = 100_000_000L; // 100 ms
     boolean shoot;
     boolean autoAim;
+    boolean tagFound;
     @Override
     public void init() {
-        telemetry.setMsTransmissionInterval(200);
         motors = new MotorsBioBuzz();
         motors.init(hardwareMap);
         swerve = new DiffySwerveDriver();
@@ -71,7 +71,7 @@ public class BioBuzzTeleOpReal extends OpMode {
     double lastTime;
     boolean homing;
     double deltaTime;
-    double offset = 5;
+    double offset = 3;
     boolean fieldCentric = true;
     double spindexDirection = 0;
     double hoodPos = 56;
@@ -79,7 +79,8 @@ public class BioBuzzTeleOpReal extends OpMode {
     double indexPower;
     boolean changeTransfer;
     double turretPower;
-    boolean autoTurret;
+    boolean autoTurret = true;
+    double xDist;
 
     @Override
     public void start() {
@@ -120,18 +121,21 @@ public class BioBuzzTeleOpReal extends OpMode {
         //Intake
         if (gamepad2.left_trigger_pressed) {
             motors.transfer = true;
-            motors.powerTransfer(0.1 * gamepad2.left_trigger);
+            motors.intaking = true;
             motors.closeGate();
             motors.intake.setPower(-1 * gamepad2.left_trigger);
         }
         //BackTake
         else if (gamepad2.right_trigger_pressed) {
             motors.transfer = true;
-            motors.powerTransfer(-0.5 * gamepad2.right_trigger);
+            motors.intaking = false;
+            motors.powerTransfer(-0.2);
             motors.intake.setPower(1 * gamepad2.right_trigger);
+            motors.closeGate();
         }
         //Idle
         else {
+            motors.intaking = false;
             if (!shoot) {
                 motors.powerTransfer(0);
             }
@@ -182,12 +186,15 @@ public class BioBuzzTeleOpReal extends OpMode {
 
             }
             /*
+            //Angular rate cap tuning
             if (gamepad1.leftBumperWasPressed()) {
-                offset -= 1;
+                offset -= 0.25;
             }
             if (gamepad1.rightBumperWasPressed()) {
-                offset += 1;
+                offset += 0.25;
             }
+            telemetry.addData("Offset is", offset);
+
              */
 
         }
@@ -228,42 +235,7 @@ public class BioBuzzTeleOpReal extends OpMode {
 
         telemetry.addData("Hood pos is", motors.hoodPos);
         telemetry.addData("Set hood pos is", hoodPos);
-        //PID Tuning
-        //swerve.headingPID.tuneConstants(gamepad2.dpadRightWasPressed(), gamepad2.dpadLeftWasPressed());
-        //swerve.headingPID.changeMode(gamepad2.dpadUpWasPressed(), gamepad2.dpadDownWasPressed());
-        if (swerve.headingPID.getMode() % 4 == 0) {
-            telemetry.addData("KP is", swerve.headingPID.getkP());
-        }
-        if (swerve.headingPID.getMode() % 4 == 1) {
-            telemetry.addData("KI is", swerve.headingPID.getkI());
-        }
-        if (swerve.headingPID.getMode() % 4 == 2) {
-            telemetry.addData("KD is", swerve.headingPID.getkD());
-        }
-        if (swerve.headingPID.getMode() % 4 == 3) {
-            telemetry.addData("KF is", swerve.headingPID.getkF());
-        }
 
-        //telemetry.addData("Found Tape", motors.foundTape);
-        //telemetry.addData("Is Tape", motors.isTape());
-        //telemetry.addData("Is game element", motors.hasGameElement());
-        //telemetry.addData("Has pollen", motors.isPollen());
-
-        /*
-        telemetry.addData("Hue is", motors.csHSV[0]);
-        telemetry.addData("Saturation is", motors.csHSV[1]);
-        telemetry.addData("Value is", motors.csHSV[2]);
-        telemetry.addData("Pollen In Range", motors.inRangeHSV(motors.pollenRangeHSV, motors.csHSV));
-        telemetry.addData("Blue Nectar In Range", motors.inRangeHSV(motors.blueNectarRangeHSV, motors.csHSV));
-        telemetry.addData("Red Nectar In Range", motors.inRangeHSV(motors.redNectarRangeHSV, motors.csHSV));
-        telemetry.addData("Homing Tape In Range", motors.inRangeHSV(motors.homingTapeRangeHSV, motors.csHSV));
-         */
-
-        /*
-        telemetry.addData("Green is", motors.csValue[1]);
-        telemetry.addData("Spindex Homing", motors.spindexHoming);
-
-         */
 
         if (gamepad2.dpadLeftWasPressed()) {
             setMode = true;
@@ -294,13 +266,17 @@ public class BioBuzzTeleOpReal extends OpMode {
         //Determine if its necessary to read tags, then read once in the loop
         if (autoTurret || autoAim) {
             motors.readTags();
+            if (motors.detectedAprilTag()) {
+                tagFound = true;
+            } else {
+                tagFound = false;
+            }
         }
 
         //Turret Logic
         if (autoTurret) {
             //Auto Center turret
-            motors.updateTurret(swerve.angularRate());
-            motors.aimTurret();;
+            motors.manualPowerTurret(turretPower);
             telemetry.addData("Horizontal Distance is", motors.finalHorizontalDist);
             telemetry.addData("Auto Centering", "");
             telemetry.addData("Turret Error is", (motors.getRobotAprilPos()[3]));
@@ -317,11 +293,11 @@ public class BioBuzzTeleOpReal extends OpMode {
             telemetry.addData("Set Shooter RPM is", setShooter);
             motors.setHoodAngle(hoodPos);
         } else if (shoot && autoAim) {
-            motors.readTags();
             //Auto Aim Flywheel
-            if (motors.detectedAprilTag()) {
+            if (tagFound) {
                 //If we have april tag values
-                motors.calculateMaxRPMShot(motors.finalHorizontalDist, 1.2);
+                //motors.calculateMaxRPMShot(motors.finalHorizontalDist, 1.2);
+                xDist = motors.finalHorizontalDist;
                 telemetry.addData("APRIL TAG FOUND", "");
             } else {
                 //No april tag values
@@ -330,9 +306,12 @@ public class BioBuzzTeleOpReal extends OpMode {
                 telemetry.addData("Manual Centering", "");
             }
             //Update hood and shooter
-            motors.runShooterRPM(-motors.getTargetFlywheel() * 10 / 8);
+            //motors.runShooterRPM(-motors.getTargetFlywheel() * 10 / 8);
+            motors.runShooterRPM(-motors.rpmForDistance(xDist));
             motors.setHoodAngle(motors.getHoodDeg());
-            telemetry.addData("Set Flywheel RPM is", motors.getTargetFlywheel());
+            //telemetry.addData("Set Flywheel RPM is", motors.getTargetFlywheel());
+            telemetry.addData("Set Flywheel RPM is", motors.getShooterRPM());
+            telemetry.addData("Error is", motors.rpmForDistance(xDist) - motors.getShooterRPM());
         }
          else {
             motors.runShooterRPM(0);
@@ -340,7 +319,7 @@ public class BioBuzzTeleOpReal extends OpMode {
         }
 
 
-        motors.update(getRuntime());
+        motors.update(getRuntime(), swerve.angularRate());
         swerve.updateSwerve(deltaTime);
 
         telemetry.addData("Robot X is", swerve.robotPos[0]);
@@ -348,8 +327,22 @@ public class BioBuzzTeleOpReal extends OpMode {
         telemetry.addData("Robot Heading is", swerve.robotPos[2]);
         telemetry.addData("Angular Rate is", swerve.angularRate());
 
-        telemetry.update();
+        telemetry.addData("Left Pod Translation is", swerve.leftPod.translation);
+        telemetry.addData("Left Pod Error", swerve.leftPod.homingError);
+        telemetry.addData("Left Pod Homing", swerve.leftPod.homing);
+        telemetry.addData("Left Pod Homing Count", swerve.leftPod.homingCount);
+        telemetry.addData("right Pod Translation is", swerve.rightPod.translation);
+        telemetry.addData("right Pod Error", swerve.rightPod.homingError);
+        telemetry.addData("Right Pod Homing", swerve.rightPod.homing);
+        telemetry.addData("Right Pod Homing Count", swerve.rightPod.homingCount);
 
+        telemetry.addData("Pitch is", motors.aPos[4]);
+        telemetry.addData("Turret Angle is", motors.turretPos);
+
+        telemetry.addData("Loop ms", deltaTime * 1000);
+        telemetry.addData("Loop hz", 1/deltaTime);
+
+        telemetry.update();
     }
     boolean pollen;
     @Override

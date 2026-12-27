@@ -46,13 +46,13 @@ public class DiffySwerveDriver {
 
     public void init(HardwareMap hwMap) {
         leftPodRotatePID = new PIDFImplement();
-        leftRotationPIDConstants = setArrayConstants(0.02, 0, 0.0003, 0, 0, 0.005);
+        leftRotationPIDConstants = setArrayConstants(0.025, 0, 0.0001, 0, 0, 0.005);
         rightPodRotatePID = new PIDFImplement();
-        rightRotationPIDConstants = setArrayConstants(0.02, 0, 0.0003, 0, 0.1, 0.005);
+        rightRotationPIDConstants = setArrayConstants(0.025, 0, 0.0001, 0, 0.1, 0.005);
         leftPodHomingPID = new PIDFImplement();
-        leftHomingPIDConstants = setArrayConstants(0.01, 0.1, 0, 0, 0.05, 0.01);
+        leftHomingPIDConstants = setArrayConstants(0.018, 0.16, 0, 0, 0.1, 0.01);
         rightPodHomingPID = new PIDFImplement();
-        rightHomingPIDConstants = setArrayConstants(0.01, 0.1, 0, 0, 0.05, 0.01);
+        rightHomingPIDConstants = setArrayConstants(0.018, 0.16, 0, 0, 0.1, 0.01);
         headingPID = new PIDFImplement();
         headingPID.setConstants(0.05, 0.05, 0.01, 0, 0.1, 0.01);
 

@@ -3,6 +3,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.util.Size;
 
+import com.qualcomm.robotcore.hardware.AnalogInput;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.ColorSensor;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -58,11 +59,12 @@ public class MotorsBioBuzz {
     CRServo rTurret;
     Servo gate;
     Servo flowerIntake;
+    AnalogInput turretAnalog;
     boolean blueTeam;
     private Position cameraPosition = new Position(DistanceUnit.INCH,
             0, 0, 12, 0);
-    private YawPitchRollAngles cameraOrientation = new YawPitchRollAngles(AngleUnit.DEGREES,
-            0, -60, 0, 0);
+    //private YawPitchRollAngles cameraOrientation = new YawPitchRollAngles(AngleUnit.DEGREES,
+    //        0, -60, 0, 0);
     double kF;
     double kP;
     double kI;
@@ -74,7 +76,7 @@ public class MotorsBioBuzz {
                 .setTagLibrary(AprilTagGameDatabase.getBioBuzzTagLibrary())
                 //.setLensIntrinsics(832.189, 823.181, 388.908, 2234.377)
                 .setOutputUnits(DistanceUnit.METER, AngleUnit.DEGREES)
-                .setCameraPose(cameraPosition, cameraOrientation)
+                //.setCameraPose(cameraPosition, cameraOrientation)
                 .build();
 
         webcam = new VisionPortal.Builder()
@@ -103,10 +105,13 @@ public class MotorsBioBuzz {
         rTurret = hwMap.get(CRServo.class, "rTurret");
         flowerIntake = hwMap.get(Servo.class, "flowerIntake");
         gate = hwMap.get(Servo.class, "gate");
+        turretAnalog = hwMap.get(AnalogInput.class, "lTurretAnalog");
 
 
         transferMotorLeft.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
         transferMotorLeft.setMode(DcMotor.RunMode.RUN_USING_ENCODER); // Use this encoder for the turret encoder
+        transferMotorRight.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+        transferMotorRight.setMode(DcMotor.RunMode.RUN_USING_ENCODER); // Use this encoder for limiting
         shooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         shooter.setDirection(DcMotorSimple.Direction.REVERSE);
         //spindex.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
@@ -155,68 +160,131 @@ public class MotorsBioBuzz {
     }
     public void closeGate() {
         gateOpen = false;
-        gate.setPosition(gateOpenPos);
+        gate.setPosition(gateOpenPos + (Math.sin(currentTime)*0.005));
     }
 
     /**
      * Transfer Code
      */
 
-    boolean transfer;
+    boolean transfer = true;
+    boolean intaking;
+
+    double transferPower;
+    double intakeRPMTransfer = 500; // RPM
+
     public void runTransfer(double runPower) {
         transferMotorLeft.setPower(runPower);
         transferMotorRight.setPower(runPower);
     }
-    double transferPower = 1;
+
+    public void setTransferOpenLoop(double power) {
+        if (transferMotorRight.getMode() != DcMotor.RunMode.RUN_WITHOUT_ENCODER) {
+            transferMotorRight.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        }
+
+        transferMotorLeft.setPower(power);
+        transferMotorRight.setPower(power);
+    }
+
     public void updateTransfer(double runTime) {
-        if (transfer) {
-            if (oscillateTransfer) {
-                transferPower = Math.sin(runTime * 1.5) + 0.25;
-            } else {
-            runTransfer(transferPower);
+        if (!transfer) {
+            setTransferOpenLoop(0);
+            return;
+        }
+        if (oscillateTransfer) {
+            transferPower = Math.sin(runTime * 1.5) + 0.25;
+            setTransferOpenLoop(transferPower);
+            return;
+        }
+        if (intaking) {
+            // Only the right transfer motor uses an encoder.
+            if (transferMotorRight.getMode() != DcMotor.RunMode.RUN_USING_ENCODER) {
+                transferMotorRight.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
             }
+
+            // intakeRPMTransfer is RPM; setVelocity expects ticks/sec.
+            double ticksPerSecond = intakeRPMTransfer * 28.0 / 60.0;
+
+            transferMotorRight.setVelocity(ticksPerSecond);
+            transferMotorLeft.setPower(transferMotorRight.getPower()); // or 1.0 if you want fixed full power
         } else {
-            runTransfer(0);
+            setTransferOpenLoop(transferPower);
         }
     }
+
     boolean oscillateTransfer;
+
     public void toggleOscillateTransfer() {
         oscillateTransfer = !oscillateTransfer;
     }
-    public void oscillateTransfer () {
+
+    public void oscillateTransfer() {
         oscillateTransfer = true;
     }
-    public void powerTransfer (double power) {
+
+    public void powerTransfer(double power) {
         oscillateTransfer = false;
         transferPower = power;
     }
-    public void changeTransferPower (double change) {
+
+    public void changeTransferPower(double change) {
         transferPower = change;
     }
 
-    public void runShooterRPM (double RPM) {
-        shooter.setVelocity(RPM * ((double) 28 /60));
+    public void runShooterRPM(double RPM) {
+        shooter.setVelocity(RPM * ((double) 28 / 60));
     }
 
     /**
      * Turret Code
      */
-    double turetPos;
+    double servoPos;
+    double analogMin = 0.026;
+    double analogMax = 3.31;
+    double analogMid = (analogMax + analogMin)/2;
+    boolean startedRangeFind = true;
+    double findPower = 0.1;
+    boolean findRange;
+    boolean findValues;
+    boolean findMid;
+    public void toggleFindMid() {
+        findMid = !findMid;
+    }
+    public void findValueRange(boolean run) {
+        findRange = true;
+        if (run) {
+            if (startedRangeFind) {
+                analogMin = turretAnalog.getVoltage();
+                analogMax = turretAnalog.getVoltage();
+                startedRangeFind = false;
+            }
+            double p = Math.max(-1.0, Math.min(1.0, findPower));
+            lTurret.setPower(p);
+            rTurret.setPower(p);
+            double v = turretAnalog.getVoltage();
+            if (v < analogMin) analogMin = v;
+            if (v > analogMax) analogMax = v;
+        } else {
+            startedRangeFind = true;
+            if (findMid) {
+                analogMid = (analogMax + analogMin) / 2;
+                turretError = analogMid - turretAnalog.getVoltage();
+                double dt = deltaTime > 1e-6 ? deltaTime : 0.02;
+                runTurret(turretPID.PIDFOutPut(turretError, dt));
+            }
+        }
+    }
+    double turretPos;
     double turretGearing = 0.3333;
-    final double upperTurretLimit = 13000;
-    final double lowerTurretLimit = -13000;
+    final double upperTurretLimit = 180;
+    final double lowerTurretLimit = -180;
     public void runTurret(double power) {
-        turetPos = transferMotorLeft.getCurrentPosition() * turretGearing/8192 * 360; //Converts to degrees of rotation
-        //Encoder is in left transfer
-        //Upper limit 10000
-        //Lower limit -7000
-        //Positive power -> positive encoder count
-        if (power > 0 && transferMotorLeft.getCurrentPosition() >= upperTurretLimit) {
-            power = 0;
-        }
-        if (power < 0 && transferMotorLeft.getCurrentPosition() <= lowerTurretLimit) {
-            power = 0;
-        }
+        if (Double.isNaN(power) || Double.isInfinite(power)) power = 0;
+
+        if (power > 0 && turretPos >= upperTurretLimit) power = 0;
+        if (power < 0 && turretPos <= lowerTurretLimit) power = 0;
+
         power = Math.max(-0.5, Math.min(0.5, power));
         lTurret.setPower(power);
         rTurret.setPower(power);
@@ -224,24 +292,34 @@ public class MotorsBioBuzz {
     double turretError;
     double feedForward;
     double feedForwardConstant = 0.00133;
-
+    double manualTurret;
     boolean useTurretFeedForward = true;
     public void updateTurret(double angularRate) {
+        computeTurretHeading();
         feedForward = angularRate;
+        if (!findRange) {
+            aimTurret();
+        }
+
+    }
+    public void manualPowerTurret(double power) {
+        manualTurret = power;
+    }
+    public void computeTurretHeading () {
+        turretPos = transferMotorLeft.getCurrentPosition() * turretGearing / 8192 * 360;
     }
     double ff;
     public void aimTurret() {
         if (detectedAprilTag()) {
             turretError = -aprilPos[0];
+            manualTurret = 0;
         } else {
             turretError = 0;
+            manualTurret = 0;
         }
-        if (useTurretFeedForward) {
-            ff = feedForward * feedForwardConstant;
-        } else {
-            ff = 0;
-        }
-        runTurret(turretPID.PIDFOutPut(turretError, deltaTime) + ff);
+        ff = useTurretFeedForward ? feedForward * feedForwardConstant : 0;
+        double dt = deltaTime > 1e-6 ? deltaTime : 0.02;
+        runTurret(turretPID.PIDFOutPut(turretError, dt) + ff + manualTurret);
     }
     public void updateFeedForward () {
 
@@ -297,7 +375,7 @@ public class MotorsBioBuzz {
                     aprilPos[1] = cluster.ftcPose.range;
 
                     // 1. Camera mounting angle (36 degrees tilted UP from horizontal)
-                    double pitchRad = Math.toRadians(36);
+                    double pitchRad = Math.toRadians(30);
 
                     double xCam = cluster.ftcPose.x; // Left/right offset from camera
                     double yCam = cluster.ftcPose.y; // Along camera's tilted line of sight
@@ -330,6 +408,43 @@ public class MotorsBioBuzz {
         return aPos;
     }
 
+    /**
+     * Localization
+     */
+    double absoluteTurretAngle;
+    //Localization in CM, X, Y, Z
+    final double[] turretPosVector = {10.77, 0, 0}; //Position of the Center of target to the selected point of interest
+    double[] cameraPosVector = {5, 0, 8}; // Position of the camera relative to end of the turretPosVector, turret center before angular transform
+    double[] convertedCameraPosVector = {Math.cos(absoluteTurretAngle) * cameraPosVector[0], Math.sin(absoluteTurretAngle) * cameraPosVector[1], cameraPosVector[2]}; //Position of the camera relative to end of the turretPosVector, turret center
+    double[] hiveVector = {100, 100, 120}; //Offset from the hive to the corner
+    double[] aprilVector = {0, 0, 0};
+    double[] localizationVector = {0, 0, 0};
+    public void updateCameraLocalization () {
+        absoluteTurretAngle = turretPos;
+        readTags();
+        if (detectedAprilTag()) {
+            aprilVector[0] = rPos.getPosition().x;
+            aprilVector[1] = rPos.getPosition().y;
+            aprilVector[2] = rPos.getPosition().z;
+        }
+
+        convertedCameraPosVector[0] = Math.cos(absoluteTurretAngle) * cameraPosVector[0];
+        convertedCameraPosVector[1] = Math.sin(absoluteTurretAngle) * cameraPosVector[1];
+        convertedCameraPosVector[2] = cameraPosVector[2];
+
+        localizationVector[0] = hiveVector[0] - aprilVector[0] - convertedCameraPosVector[0] - turretPosVector[0];
+        localizationVector[1] = hiveVector[1] - aprilVector[1] - convertedCameraPosVector[1] - turretPosVector[1];
+        localizationVector[2] = hiveVector[2] - aprilVector[2] - convertedCameraPosVector[2] - turretPosVector[2];
+    }
+    public double[] getLocalizationVector () {
+        return localizationVector;
+    }
+    public double[] getAprilVector() {
+        return aprilVector;
+    }
+    public double[] getConvertedCameraPosVector() {
+        return convertedCameraPosVector;
+    }
     /**
      * Hood Code
      */
@@ -387,7 +502,7 @@ public class MotorsBioBuzz {
         double D = xDist;
         double yf = yDist;
         double H = yf + verticalShootingOffset;
-        double y0 = 0.298;
+        double y0 = 0.267;
         double g = 9.81;
 
         // 1. Calculate Hood Angle (in degrees)
@@ -461,7 +576,7 @@ public class MotorsBioBuzz {
     public double updateHood(double xDist, double yDist, double currentFlywheelRPM) {
         double D = xDist;
         double yf = yDist;
-        double y0 = 0.298;
+        double y0 = 0.267;
         double g = 9.81;
 
         // 1. Convert current RPM to actual velocity (reverse the tuned equation)
@@ -516,7 +631,7 @@ public class MotorsBioBuzz {
     final double MAX_FLYWHEEL_RPM = MAX_MOTOR_RPM * GEAR_RATIO; // 4000 RPM
     final double FIT_SLOPE = 0.001577;
     final double FIT_INTERCEPT = 0.343;
-    final double LAUNCH_HEIGHT_Y0 = 0.298;
+    final double LAUNCH_HEIGHT_Y0 = 0.267;
 
     public void calculateMaxRPMShot(double xDist, double yDist) {
         double D = xDist;
@@ -578,11 +693,120 @@ public class MotorsBioBuzz {
         return (shooter.getVelocity() * 60/28);
     }
     double maxHeight;
+
+    /**
+     * Single Shot Angle
+     */
+    // =====================================================================
+    //  SINGLE-ANGLE SHOOTER  —  fixed hood, distance -> motor RPM table
+    // =====================================================================
+    private static final double SHOOTER_CMD_SIGN  = -1.0;
+    private static final double SHOOTER_READ_SIGN = -1.0;
+    public static final double FIXED_HOOD_ANGLE_DEG = 56.0;
+
+    /** Launch-height -> HIVE opening delta. Retune if you aim at center vs lip. */
+    public static final double SHOT_HEIGHT_DELTA_M = 1.061;   // 53.5in - 0.298m
+
+    private static final double MOTOR_TICKS_PER_REV = 28.0;   // goBILDA 5000 series
+    private static final double FLYWHEEL_PER_MOTOR  = 0.8;
+
+    /** Your existing fit: v0[m/s] = 0.343 + 0.001577 * motorRPM  (motor RPM!) */
+    private static final double Flat_FIT_SLOPE     = 0.001577;
+    private static final double SINGLE_FIT_INTERCEPT = 0.343;
+
+    private static final double RPM_TOL_MOTOR = 70.0;
+    private static final double AIM_TOL_DEG   = 4.0;
+    private static final double MIN_SHOT_DIST_M = 1.30;
+    private static final double MAX_SHOT_DIST_M = 2.17;
+
+    // ---- THE TABLE YOU TUNE.  Entries are COMMANDED MOTOR RPM. ----
+    // Seeds below are physics-derived for 56 deg / h = 1.061 m.
+    // Expect real tuned values to land ~5-12% HIGHER (drag) — see Test 3.
+    //private static final double[] CAL_DIST_M    = {1.110, 1.260, 1.645, 1.982, 2.170};
+    //private static final double[] CAL_MOTOR_RPM = {3400,  3400,  3727,  4600,  5150};
+    //private static final double[] CAL_DIST_M    = {1.10, 1.370, 1.510, 1.605, 1.950, 2.200};
+    //private static final double[] CAL_MOTOR_RPM = {3413,  3490,  3525,  3575,  3900, 4100};
+    private static final double[] CAL_DIST_M    = {1.21, 1.36, 1.58, 1.84};
+    private static final double[] CAL_MOTOR_RPM = {3950, 4000, 4200, 4550};
+    private boolean shotReady = false;
+
+    /** Call once in init(), right after hood is configured. */
+    public void initFixedHood() {
+        setHoodAngle(FIXED_HOOD_ANGLE_DEG);   // -> hoodPos 0.500
+    }
+
+    /** Linear interpolation with end-segment extrapolation. */
+    public double rpmForDistance(double d) {
+        final double[] X = CAL_DIST_M, Y = CAL_MOTOR_RPM;
+        int n = X.length;
+        if (d <= X[0])         return Y[0] + (d - X[0]) * (Y[1] - Y[0]) / (X[1] - X[0]);
+        if (d >= X[n - 1])     return Y[n - 1] + (d - X[n - 1]) * (Y[n - 1] - Y[n - 2]) / (X[n - 1] - X[n - 2]);
+        for (int i = 0; i < n - 1; i++) {
+            if (d <= X[i + 1]) {
+                double t = (d - X[i]) / (X[i + 1] - X[i]);
+                return Y[i] + t * (Y[i + 1] - Y[i]);
+            }
+        }
+        return Y[n - 1];
+    }
+
+    /** Regenerate seeds if you change angle or height. */
+    public static double seedMotorRpmFor(double d, double h) {
+        double th = Math.toRadians(FIXED_HOOD_ANGLE_DEG);
+        double denom = 2 * Math.cos(th) * Math.cos(th) * (d * Math.tan(th) - h);
+        if (denom <= 0) return 0;
+        double v0 = Math.sqrt(9.81 * d * d / denom);
+        return (v0 - SINGLE_FIT_INTERCEPT) / Flat_FIT_SLOPE;
+    }
+
+    /** Sanity check: what exit velocity does a commanded motor RPM imply? */
+    public double expectedExitVelocity(double motorRpm) {
+        return SINGLE_FIT_INTERCEPT + Flat_FIT_SLOPE * motorRpm;
+    }
+    public double expectedFlywheelRpm(double motorRpm) {
+        return motorRpm * FLYWHEEL_PER_MOTOR;
+    }
+
+    /** Main loop entry point. Call every iteration instead of updateShooter(). */
+    public void updateSingleAngleShot() {
+        readTags();                                   // refresh finalHorizontalDist / aprilPos
+        double d = finalHorizontalDist;
+
+        boolean valid = detectedAprilTag()
+                && d >= MIN_SHOT_DIST_M && d <= MAX_SHOT_DIST_M;
+
+        if (!valid) {
+            targetRPM = 0;
+            shotReady = false;
+            runShooterRPM(0);
+            closeGate();
+            return;
+        }
+
+        targetRPM = rpmForDistance(d);                // MOTOR rpm
+        runShooterRPM(targetRPM);
+
+        double rpmErr = Math.abs(getShooterRPM() - targetRPM);
+        shotReady = rpmErr < RPM_TOL_MOTOR && Math.abs(turretError) < AIM_TOL_DEG;
+
+        if (shotReady) openGate(); else closeGate();
+    }
+
+    public boolean isShotReady() { return shotReady; }
+
+    /** Bind these to telemetry in your OpMode. */
+    public String shotTelemetry() {
+        return String.format("D=%.2fm RPM cmd=%.0f act=%.0f err=%.0f hood=%.0f ready=%b",
+                finalHorizontalDist, targetRPM, getShooterRPM(),
+                getShooterRPM() - targetRPM, FIXED_HOOD_ANGLE_DEG, shotReady);
+    }
+
+
     /**
      * Updates
      */
-    double deltaTime;
-    double lastTime;
+    double deltaTime = 0.01;
+    double lastTime = 0;
     double currentTime;
     public void updateDeltaTime (double currentTime) {
         this.currentTime = currentTime;
@@ -593,11 +817,13 @@ public class MotorsBioBuzz {
         return deltaTime;
     }
 
-    public void update(double currentTime) {
+    public void update(double currentTime, double angularRate) {
         updateDeltaTime(currentTime);
-        updateTransfer(deltaTime);
+        updateTransfer(currentTime);
+        updateTurret(angularRate);
         //updateSpindex();
         //updateShooterVel();
         //updateTurretPower();
     }
+
 }

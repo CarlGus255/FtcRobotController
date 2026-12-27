@@ -12,6 +12,7 @@ import java.io.IOException;
 @TeleOp
 public class ShooterCalibration extends OpMode {
     MotorsBioBuzz motors;
+    DiffySwerveDriver swerve;
     TimerImplement shootTimer;
     CSVLogger logger;
     Pose3D lastPos;
@@ -19,6 +20,9 @@ public class ShooterCalibration extends OpMode {
     public void init() {
         motors = new MotorsBioBuzz();
         motors.init(hardwareMap);
+
+        swerve = new DiffySwerveDriver();
+        swerve.init(hardwareMap);
 
         shootTimer = new TimerImplement();
 
@@ -240,7 +244,7 @@ public class ShooterCalibration extends OpMode {
         telemetry.addData("FinalHorizontalDist", motors.finalHorizontalDist);
 
         telemetry.addData("Shot number", shotNum);
-        motors.update(getRuntime());
+        motors.update(getRuntime(), swerve.angularRate());
 
         logger.log(-motors.getShooterRPM() * 8/10, shotNum, hoodAngle);
     }

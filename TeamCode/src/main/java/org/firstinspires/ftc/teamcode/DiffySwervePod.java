@@ -153,6 +153,7 @@ public class DiffySwervePod {
         upperAvgNum = 0;
         lastEdgeHeadingValue = 600;
         detections = 0;
+        homingCount = 0;
     }
 
     int homingDirection = 1;
@@ -251,9 +252,20 @@ public class DiffySwervePod {
             } else if (homingRunToCenter) {
                 homingError = centerValue - heading;
                 rotation = homingPID.PIDFOutPut(homingError, deltaTime);
-                if (Math.abs(homingError) <= 0.5) {
-                    resetEncoders();
-                    homing = false;
+                if (Math.abs(homingError) <= 0.4) {
+                    if (lastTimeInRange) {
+                        homingCount++;
+                    } else {
+                        homingCount = 0;
+                    }
+                    if (homingCount >= 5) {
+                        rotation = 0;
+                        resetEncoders();
+                        homing = false;
+                    }
+                    lastTimeInRange = true;
+                } else {
+                    lastTimeInRange = false;
                 }
             }
             translation = 0;
@@ -261,7 +273,8 @@ public class DiffySwervePod {
             lastState = currentState;
         }
     }
-
+    boolean lastTimeInRange;
+    int homingCount;
     /*
      * FIX: choose normal/reversed target first, then apply a NON-NEGATIVE
      * alignment factor to translation using the error of the chosen target.
@@ -298,7 +311,6 @@ public class DiffySwervePod {
         }
 
         // Apply the chosen target, drive direction, and alignment-based speed limit
-        double chosenError;
         if (optimizedReversed) {
             setHeading = reversedTarget;
             chosenError = reversedError;
@@ -315,6 +327,7 @@ public class DiffySwervePod {
         double alignmentFactor = Math.max(0.0, Math.cos(Math.toRadians(chosenError)));
         translation *= alignmentFactor;
     }
+    double chosenError;
 
     //tracks which wheel direction is currently selected
     boolean optimizedReversed = false;

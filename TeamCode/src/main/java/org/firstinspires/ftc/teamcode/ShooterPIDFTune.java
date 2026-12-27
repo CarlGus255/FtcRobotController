@@ -18,7 +18,12 @@ public class ShooterPIDFTune extends OpMode {
         motors = new MotorsBioBuzz();
         motors.init(hardwareMap);
 
+        swerve = new DiffySwerveDriver();
+        swerve.init(hardwareMap);
+
         telemetryM = PanelsTelemetry.INSTANCE.getTelemetry();
+
+        motors.intaking = false;
     }
 
     @Override
@@ -44,15 +49,17 @@ public class ShooterPIDFTune extends OpMode {
     double lastTime;
     double deltaTime;
     double turretError;
+    boolean findRange;
     @Override
     public void loop() {
         currentTime = getRuntime();
+        motors.updateDeltaTime(currentTime);   // ADD
         deltaTime = currentTime - lastTime;
         lastTime = currentTime;
         if (gamepad1.xWasPressed()) {
             tuneMode ++;
         }
-        if (tuneMode%2 == 0) {
+        if (tuneMode%3 == 0) {
             telemetryM.addData("Selected Constant", selectedConstant);
             if (gamepad1.dpadUpWasPressed()) {
                 selectedConstant += 1;
@@ -118,7 +125,8 @@ public class ShooterPIDFTune extends OpMode {
             telemetryM.addData("Error", error);
             telemetry.addData("setRPM is", setRPM);
             telemetry.addData("Shooter RPM is", shooterRPM);
-        } else if (tuneMode%2 == 1) {
+        } else if (tuneMode%3 == 1) {
+            motors.runTransfer(0);
             motors.readTags();
             motors.runShooterRPM(0);
             //Forward
@@ -155,10 +163,33 @@ public class ShooterPIDFTune extends OpMode {
             telemetry.addData("FeedForward Constant Is", motors.feedForwardConstant);
             //telemetry.addData("Angular Rate is", motors.swerve.angularRate());
             telemetry.addData("Feed Forward is", motors.ff);
-            motors.updateTurret(swerve.angularRate());
-            motors.aimTurret();
+        } else if (tuneMode%3 == 2) {
+            if (gamepad1.yWasPressed()) {
+                findRange = !findRange;
+            }
+            if (gamepad1.aWasPressed()) {
+                motors.toggleFindMid();
+            }
+            if (gamepad1.dpadLeftWasPressed()) {
+                motors.findPower -= 0.01;
+            }
+            if (gamepad1.dpadRightWasPressed()) {
+                motors.findPower += 0.01;
+            }
+            telemetry.addData("Find Power is", motors.findPower);
+            telemetry.addData("We are finding range", findRange);
+            telemetry.addData("We are finding mid", motors.findMid);
+            motors.findValueRange(findRange);
+
+            telemetry.addData("Analog Min", motors.analogMin);
+            telemetry.addData("Analog Max", motors.analogMax);
+
+            telemetry.addData("Analog Mid is", motors.analogMid);
+            telemetry.addData("Current analo is", motors.turretAnalog.getVoltage());
+
+            telemetry.addData("Turret Error is", motors.turretError);
         }
-        motors.update(getRuntime());
+        motors.update(getRuntime(), swerve.angularRate());
         telemetryM.update();
         telemetry.update();
     }
