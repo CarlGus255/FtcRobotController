@@ -35,7 +35,7 @@ public class AutoBioBuzzClean extends OpMode {
     public void init() {
         motors = new MotorsBioBuzz();
         motors.init(hardwareMap);
-        motors.transfer = false;                 // don't feed until we ask
+        motors.isTransfer = false;                 // don't feed until we ask
         motors.transferPower = TRANSFER_DIRECTION;
         motors.setHoodAngle(HOOD_ANGLE_DEG);
 
@@ -96,17 +96,17 @@ public class AutoBioBuzzClean extends OpMode {
 
         if (shootTimer.getDuration() < SPINUP_S) {
             // Hold transfer while the flywheel spins up.
-            motors.transfer = false;
+            motors.isTransfer = false;
         } else {
             // updateTransfer() will apply transferPower (== TRANSFER_DIRECTION).
-            motors.transfer = true;
+            motors.isTransfer = true;
         }
     }
 
     /** Stop the shooter and drive forward for a fixed duration, then hold. */
     private void runDrivePhase() {
         motors.runShooterRPM(0);
-        motors.transfer = false;
+        motors.isTransfer = false;
         motors.closeGate();
 
         driveTimer.setTimer(getRuntime(), DRIVE_DURATION_S);

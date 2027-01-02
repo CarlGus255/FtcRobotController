@@ -179,13 +179,12 @@ public class ShooterPIDFTune extends OpMode {
             telemetry.addData("Find Power is", motors.findPower);
             telemetry.addData("We are finding range", findRange);
             telemetry.addData("We are finding mid", motors.findMid);
-            motors.findValueRange(findRange);
 
             telemetry.addData("Analog Min", motors.analogMin);
             telemetry.addData("Analog Max", motors.analogMax);
 
             telemetry.addData("Analog Mid is", motors.analogMid);
-            telemetry.addData("Current analo is", motors.turretAnalog.getVoltage());
+            telemetry.addData("Current analo is", motors.lTurretAnalog.getVoltage());
 
             telemetry.addData("Turret Error is", motors.turretError);
         }

@@ -45,10 +45,22 @@ public class DiffySwerveDriver {
     double[] rightHomingPIDConstants;
 
     public void init(HardwareMap hwMap) {
+        initialize(hwMap, true);
+    }
+
+    public void initDriveOnly(HardwareMap hwMap) {
+        initialize(hwMap, false);
+    }
+
+    private void initialize(
+            HardwareMap hwMap,
+            boolean initializePinpoint
+    ) {
+
         leftPodRotatePID = new PIDFImplement();
-        leftRotationPIDConstants = setArrayConstants(0.025, 0, 0.0001, 0, 0, 0.005);
+        leftRotationPIDConstants = setArrayConstants(0.021, 0, 0.0001, 0, 0, 0.005);
         rightPodRotatePID = new PIDFImplement();
-        rightRotationPIDConstants = setArrayConstants(0.025, 0, 0.0001, 0, 0.1, 0.005);
+        rightRotationPIDConstants = setArrayConstants(0.021, 0, 0.0001, 0, 0.1, 0.005);
         leftPodHomingPID = new PIDFImplement();
         leftHomingPIDConstants = setArrayConstants(0.018, 0.16, 0, 0, 0.1, 0.01);
         rightPodHomingPID = new PIDFImplement();
@@ -74,47 +86,77 @@ public class DiffySwerveDriver {
         rtm.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         rbm.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
-        leftPod = new DiffySwervePod(ltm, lbm, leftMagnetHome, leftPodRotatePID, leftRotationPIDConstants, leftPodHomingPID, leftHomingPIDConstants);
+        leftPod = new DiffySwervePod(ltm, lbm, leftMagnetHome, leftPodRotatePID, leftRotationPIDConstants, leftPodHomingPID, leftHomingPIDConstants, -90);
         leftPod.resetEncoders();
-        rightPod = new DiffySwervePod(rtm, rbm, rightMagnetHome, rightPodRotatePID, rightRotationPIDConstants, rightPodHomingPID, rightHomingPIDConstants);
+        rightPod = new DiffySwervePod(rtm, rbm, rightMagnetHome, rightPodRotatePID, rightRotationPIDConstants, rightPodHomingPID, rightHomingPIDConstants, 90);
         rightPod.resetEncoders();
 
-        ppo = hwMap.get(GoBildaPinpointDriver.class, "ppo");
-        ppo.resetPosAndIMU();
-        ppo.setOffsets(-90, 72.693, DistanceUnit.MM);
         robotPos = new double[4];
 
         leftPodOffsets = new double[2];
-        leftPodOffsets[0] = 0.012;
-        leftPodOffsets[1] = 0.167;
+        leftPodOffsets[0] = 0.00141;
+        leftPodOffsets[1] = 0.151;
         rightPodOffsets = new double[2];
-        rightPodOffsets[0] = 0.012;
-        rightPodOffsets[1] = -0.167;
+        rightPodOffsets[0] = 0.00141;
+        rightPodOffsets[1] = -0.151;
+        if (initializePinpoint) {
+            ppo = hwMap.get(
+                    GoBildaPinpointDriver.class,
+                    "ppo"
+            );
+
+            ppo.setOffsets(77, -24.8, DistanceUnit.MM);
+            ppo.resetPosAndIMU();
+        }
+
+        robotPos = new double[4];
     }
+
 
     public void debugLeftWheel(double translation, double rotation) {
         leftPod.setTranslation(translation);
         leftPod.rotation = rotation;
+    }
+    public void homeSwerves (int numPoints) {
+        leftPod.homePod(numPoints);
+        rightPod.homePod(numPoints);
+    }
+    public boolean swervesNotHoming() {
+        if (!leftPod.homing && !rightPod.homing) {
+            return true;
+        } else {
+            return false;
+        }
     }
 
     double headingZeroOffset = 0;
     double[] robotPos;
 
     public void updateSwerve(double deltaTime) {
+        updateModules(deltaTime);
+        updateLocalization();
+    }
+    public void updateModules(double deltaTime) {
         leftPod.updatePod(deltaTime);
         rightPod.updatePod(deltaTime);
+    }
+    public void updateLocalization() {
         ppo.update();
+
         robotPos[0] = -ppo.getPosY(DistanceUnit.CM);
         robotPos[1] = -ppo.getPosX(DistanceUnit.CM);
-        robotPos[2] = ppo.getHeading(AngleUnit.DEGREES) + headingZeroOffset;
-        robotPos[3] = ppo.getHeading(UnnormalizedAngleUnit.DEGREES) + headingZeroOffset;
+        robotPos[2] = ppo.getHeading(AngleUnit.DEGREES)
+                + headingZeroOffset;
+        robotPos[3] = ppo.getHeading(
+                UnnormalizedAngleUnit.DEGREES
+        ) + headingZeroOffset;
     }
 
     double headingNormalizedZeroOffset;
 
     public void resetHeading() {
-        headingZeroOffset = -robotPos[2];
-        headingNormalizedZeroOffset = -robotPos[3];
+        headingZeroOffset = -ppo.getHeading(AngleUnit.DEGREES);
+        headingNormalizedZeroOffset = -ppo.getHeading(UnnormalizedAngleUnit.DEGREES);
     }
 
     public void vectorBotRough(double angle, double power, double rotation, double angleOffset) {
@@ -232,12 +274,21 @@ public class DiffySwerveDriver {
         driveBot(robotForward, robotStrafe, rotation);
     }
 
-    double ppoX = 182;
-    double ppoY = -98;
+    public double maxModuleSpeed(
+            double forward,
+            double strafe,
+            double rotation
+    ) {
 
-    public void changePPOOffsets(double changeX, double changeY) {
-        ppoX += changeX;
-        ppoY += changeY;
-        ppo.setOffsets(ppoX, ppoY, DistanceUnit.MM);
+        double lX = forward - leftPodOffsets[1] * rotation;
+        double lY = strafe + leftPodOffsets[0] * rotation;
+
+        double rX = forward - rightPodOffsets[1] * rotation;
+        double rY = strafe + rightPodOffsets[0] * rotation;
+
+        return Math.max(
+                Math.hypot(lX, lY),
+                Math.hypot(rX, rY)
+        );
     }
 }

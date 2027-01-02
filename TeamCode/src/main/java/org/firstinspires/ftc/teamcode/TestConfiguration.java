@@ -54,20 +54,21 @@ public class TestConfiguration extends OpMode {
             telemetry.addData("Motor is set to", swerve.rbm.getPower());
         }
         if (mode%8 == 4) {
-            telemetry.addData("This is shooter", "");
-            telemetry.addData("Encoder is", motors.shooter.getCurrentPosition());
-            motors.shooter.setPower(motorPower);
+            telemetry.addData("This is left shooter", "");
+            telemetry.addData("Encoder is", motors.lShoot.getCurrentPosition());
+            motors.lShoot.setPower(motorPower);
         }
         if (mode%8 == 5) {
-            telemetry.addData("This is left Transfer", "");
-            telemetry.addData("Encoder is", motors.transferMotorLeft.getCurrentPosition());
-            motors.transferMotorLeft.setPower(motorPower);
+            telemetry.addData("This is Right Shooter", "");
+            telemetry.addData("Encoder is", motors.rShoot.getCurrentPosition());
+            motors.rShoot.setPower(motorPower);
         }
         if (mode%8 == 6) {
-            telemetry.addData("This is Right Transfer", "");
-            telemetry.addData("Encoder is", motors.transferMotorRight.getCurrentPosition());
-            motors.transferMotorRight.setPower(motorPower);
+            telemetry.addData("This is Transfer", "");
+            telemetry.addData("Encoder is", motors.transfer.getCurrentPosition());
+            motors.transfer.setPower(motorPower);
         }
+
         if (mode%8 == 7) {
             telemetry.addData("This is intake", "");
             telemetry.addData("Encoder is", motors.intake.getCurrentPosition());

@@ -65,13 +65,12 @@ public class BioBuzzTeleOpReal extends OpMode {
         } else {
             telemetry.addData("We are: ", "Red Team");
         }
-        super.init_loop();
     }
 
     double lastTime;
     boolean homing;
     double deltaTime;
-    double offset = 3;
+    double offset = 3.5;
     boolean fieldCentric = true;
     double spindexDirection = 0;
     double hoodPos = 56;
@@ -95,8 +94,6 @@ public class BioBuzzTeleOpReal extends OpMode {
         lastTime = currentTime;
 
 
-        //motors.intake.setPower(gamepad1.left_trigger - gamepad1.right_trigger);
-
         if (gamepad1.xWasPressed()) {
             fieldCentric = !fieldCentric;
         }
@@ -104,106 +101,37 @@ public class BioBuzzTeleOpReal extends OpMode {
         if (gamepad1.aWasPressed()) {
             swerve.resetHeading();
         }
-        if (gamepad2.xWasPressed()) {
-            motors.transfer = !motors.transfer;
-            if (shoot) {
-                motors.powerTransfer(1);
-            }
-            motors.openGate();
-        }
         if (gamepad2.yWasPressed()) {
             motors.toggleGate();
+            //if (motors.gate)
         }
-        if (gamepad2.right_trigger_pressed || gamepad2.left_trigger_pressed) {
-            motors.transfer = true;
-            motors.powerTransfer(gamepad2.right_trigger - gamepad2.left_trigger);
-        }
-        //Intake
-        if (gamepad2.left_trigger_pressed) {
-            motors.transfer = true;
-            motors.intaking = true;
-            motors.closeGate();
-            motors.intake.setPower(-1 * gamepad2.left_trigger);
-        }
-        //BackTake
-        else if (gamepad2.right_trigger_pressed) {
-            motors.transfer = true;
-            motors.intaking = false;
-            motors.powerTransfer(-0.2);
-            motors.intake.setPower(1 * gamepad2.right_trigger);
-            motors.closeGate();
-        }
-        //Idle
-        else {
-            motors.intaking = false;
-            if (!shoot) {
-                motors.powerTransfer(0);
-            }
-            motors.intake.setPower(0);
-        }
-        telemetry.addData("Transfer on", motors.transfer);
-        telemetry.addData("Transfer Power", motors.transferPower);
+        //Intake + Backtake
+        motors.runIntake(gamepad2.right_trigger - gamepad2.left_trigger);
 
-
-        telemetry.addData("Driving speed is", swerve.leftPod.scale);
+        //Home swerves
         if (gamepad1.yWasPressed()) {
             swerve.leftPod.homePod(3);
             swerve.rightPod.homePod(3);
             homing = true;
         }
-        if (homing) {
-            if (swerve.leftPod.detectedThreshold) {
-                //logger.log(swerve.leftPod.heading, swerve.rightPod.heading);
-            } else {
-            }
-            homing = swerve.leftPod.homing;
-        } else {
-            //swerve.leftPod.vectorPod(Math.toDegrees(Math.atan2((-gamepad1.left_stick_y),gamepad1.left_stick_x)) - offset, Math.sqrt((gamepad1.left_stick_x*gamepad1.left_stick_x)+(gamepad1.left_stick_y*gamepad1.left_stick_y)));
-            //swerve.rightPod.vectorPod(-(Math.toDegrees(Math.atan2((-gamepad1.right_stick_y),gamepad1.right_stick_x))) + offset, Math.sqrt((gamepad1.right_stick_x*gamepad1.right_stick_x)+(gamepad1.right_stick_y*gamepad1.right_stick_y)));
 
-            //swerve.vectorBotRough(Math.toDegrees(Math.atan2((-gamepad1.left_stick_y),gamepad1.left_stick_x)), Math.sqrt((gamepad1.left_stick_x*gamepad1.left_stick_x)+(gamepad1.left_stick_y*gamepad1.left_stick_y)), gamepad1.right_stick_x, offset);
-
-            if (!fieldCentric) {
-                swerve.driveBot(-gamepad1.left_stick_y, -gamepad1.left_stick_x, -gamepad1.right_stick_x * offset);
-                telemetry.addData("Robot Centric","");
-            } else if (fieldCentric) {
-                swerve.driveFieldCentric(-gamepad1.left_stick_y, -gamepad1.left_stick_x, -gamepad1.right_stick_x * offset);
-                //swerve.driveBotFieldCentricHeadingLock(-gamepad1.left_stick_y, -gamepad1.left_stick_x, deltaTime);
-                //swerve.changeHeading(-gamepad1.right_stick_x * 12);
-                // swerve.driveBotFieldCentricDriveChangeLock(-gamepad1.left_stick_y, -gamepad1.left_stick_x, -gamepad1.right_stick_x * offset, deltaTime);
-                telemetry.addData("Field Centric","");
-                telemetry.addData("angRateThresh is", swerve.angRateThresh);
-                /*
-                //Old bit of tuning code
-                if (gamepad2.leftTriggerWasPressed()) {
-                    swerve.angRateThresh -= 0.5;
-                }
-                if (gamepad2.rightTriggerWasPressed()) {
-                    swerve.angRateThresh += 0.5;
-                }
-
-                 */
-
-            }
-            /*
-            //Angular rate cap tuning
-            if (gamepad1.leftBumperWasPressed()) {
-                offset -= 0.25;
-            }
-            if (gamepad1.rightBumperWasPressed()) {
-                offset += 0.25;
-            }
-            telemetry.addData("Offset is", offset);
-
-             */
-
+        /**
+         * Driving
+         */
+        if (!fieldCentric) {
+            //Robot Centric
+            swerve.driveBot(-gamepad1.left_stick_y, -gamepad1.left_stick_x, -gamepad1.right_stick_x * offset);
+            telemetry.addData("Robot Centric","");
+        } else if (fieldCentric) {
+            //Field Centric
+            swerve.driveFieldCentric(-gamepad1.left_stick_y, -gamepad1.left_stick_x, -gamepad1.right_stick_x * offset);
+            telemetry.addData("Field Centric","");
+            telemetry.addData("angRateThresh is", swerve.angRateThresh);
         }
 
         /**
          * PID Tune Logic
          */
-        //swerve.leftPod.rotationPID.tuneConstants(gamepad1.dpadRightWasPressed(), gamepad1.dpadLeftWasPressed());
-        //swerve.leftPod.rotationPID.changeMode(gamepad1.dpadUpWasPressed(), gamepad1.dpadDownWasPressed());
         if (swerve.leftPod.rotationPID.getMode() % 4 == 0) {
             telemetry.addData("KP is", swerve.leftPod.rotationPID.getkP());
         }
@@ -218,13 +146,21 @@ public class BioBuzzTeleOpReal extends OpMode {
         }
 
         //Hood and flywheel and turret logic
-        turretPower = gamepad2.left_stick_x * 0.15;
+        turretPower = gamepad2.left_stick_x;
         telemetry.addData("Turret Power", turretPower);
         if (gamepad2.leftBumperWasPressed()) {
             hoodPos += 2;
         }
         if (gamepad2.rightBumperWasPressed()) {
             hoodPos -= 2;
+        }
+
+        //Flower Logic
+        if (gamepad1.leftBumperWasPressed()) {
+            motors.lowerFlower();
+        }
+        if (gamepad1.rightBumperWasPressed()) {
+            motors.liftFlower();
         }
 
         //Debug
@@ -342,9 +278,24 @@ public class BioBuzzTeleOpReal extends OpMode {
         telemetry.addData("Loop ms", deltaTime * 1000);
         telemetry.addData("Loop hz", 1/deltaTime);
 
+
+        telemetry.addData("Number of balls", motors.getBallCount());
+        telemetry.addData("Largest Ball X", motors.getLargestBallX());
+        telemetry.addData("Largest Ball Y", motors.getLargestBallY());
+        telemetry.addData("Largest Ball Area", motors.getLargestBallArea());
+
+        if (gamepad2.xWasPressed()) {
+            motors.runMid = !motors.runMid;
+        }
+        if (motors.runMid) {
+            telemetry.addData("Running to mid on both", "");
+            telemetry.addData("Left servo deg error is", motors.lErrorDeg);
+            telemetry.addData("Right servo deg error is", motors.rErrorDeg);
+        }
+
+
         telemetry.update();
     }
-    boolean pollen;
     @Override
     public void stop() {
         logger.close();

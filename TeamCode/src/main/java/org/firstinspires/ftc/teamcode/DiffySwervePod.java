@@ -17,6 +17,7 @@ public class DiffySwervePod {
     PIDFImplement homingPID;
     double[] rotationPIDConstants;
     double[] homingPIDConstants;
+    double headingOffset;
 
     public void driveMotorInRange(DcMotorEx motor, double power, double lowPercent, double highPercent) {
         double clippedPower;
@@ -37,7 +38,8 @@ public class DiffySwervePod {
             PIDFImplement rotationPID,
             double[] rotationPIDConstants,
             PIDFImplement homingPID,
-            double[] homingPIDConstants
+            double[] homingPIDConstants,
+            double headingOffset
     ) {
         this.topMotor = topMotor;
         this.bottomMotor = bottomMotor;
@@ -62,6 +64,7 @@ public class DiffySwervePod {
                 homingPIDConstants[4],
                 homingPIDConstants[5]
         );
+        this.headingOffset = headingOffset;
     }
 
     double scale = 1;
@@ -109,9 +112,9 @@ public class DiffySwervePod {
 
     double heading;
     double headingGearRatio = (384.5) * (2);
-
     public void computeHeadingDegree() {
-        heading = ((topMotorPos + bottomMotorPos) / (2 * headingGearRatio)) * 360;
+        double raw = ((topMotorPos + bottomMotorPos) / (2 * headingGearRatio)) * 360;
+        heading = raw + headingOffset;
     }
 
     double topMotorPos;

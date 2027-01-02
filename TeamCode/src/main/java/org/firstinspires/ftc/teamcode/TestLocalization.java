@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 @TeleOp
@@ -31,10 +32,6 @@ public class TestLocalization extends OpMode {
         motors.updateCameraLocalization();
         motors.update(getRuntime(), swerve.angularRate());
 
-        telemetry.addData("Transfer Power", motors.transferPower);
-        telemetry.addData("Intaking", motors.intaking);
-        telemetry.addData("lTransfer Power", motors.transferMotorLeft.getPower());
-        telemetry.addData("rTransfer Power", motors.transferMotorRight.getPower());
         telemetry.addData("Delta time is", deltaTime);
         telemetry.addData("------- Localization Vector -------", "");
         telemetry.addData("Camera localized X is", motors.getLocalizationVector()[0]);

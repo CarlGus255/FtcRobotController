@@ -1,65 +1,64 @@
 package org.firstinspires.ftc.teamcode;
-import android.graphics.Canvas;
-import android.graphics.Color;
 import android.util.Size;
 
+import com.qualcomm.hardware.limelightvision.LLResult;
+import com.qualcomm.hardware.limelightvision.Limelight3A;
+import com.qualcomm.hardware.rev.Rev2mDistanceSensor;
 import com.qualcomm.robotcore.hardware.AnalogInput;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.ColorSensor;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
-import com.qualcomm.robotcore.hardware.DigitalChannel;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
-import org.firstinspires.ftc.robotcore.external.hardware.camera.CameraName;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
 import org.firstinspires.ftc.robotcore.external.navigation.Position;
 import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
-import org.firstinspires.ftc.robotcore.internal.camera.calibration.CameraCalibration;
 import org.firstinspires.ftc.teamcode.teamcode.PIDFImplement;
 import org.firstinspires.ftc.teamcode.teamcode.TimerImplement;
 import org.firstinspires.ftc.vision.VisionPortal;
 import org.firstinspires.ftc.vision.apriltag.AprilTagClusterDetection;
 import org.firstinspires.ftc.vision.apriltag.AprilTagGameDatabase;
-import org.firstinspires.ftc.vision.apriltag.AprilTagLibrary;
 import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
 import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
-import org.opencv.core.Mat;
 
-import com.qualcomm.robotcore.hardware.NormalizedColorSensor;
-import com.qualcomm.robotcore.hardware.NormalizedRGBA;
 import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.hardware.Servo;
-import com.qualcomm.robotcore.hardware.TouchSensor;
 
 import java.util.ArrayList;
+import java.util.List;
+
+import org.firstinspires.ftc.teamcode.BallData;
+import com.qualcomm.hardware.limelightvision.LLResultTypes;
 
 
 public class MotorsBioBuzz {
-    DcMotorEx shooter;
-    //DcMotorEx spindex;
+    DcMotorEx rShoot;
     DcMotorEx intake;
-    TouchSensor indexHomingSwitch;
     PIDFImplement turretPID;
+    PIDFImplement followerTurretServoPID;
     VisionPortal webcam;
-    // CRServo spindex;
-    ColorSensor spindexColor;
-
+    ColorSensor colorSensor;
+    Rev2mDistanceSensor ds;
     Servo hood;
     TimerImplement spindexStallTimer;
     TimerImplement spindexValueTimer;
     AprilTagProcessor aprilTag;
-    DcMotorEx transferMotorLeft;
-    DcMotorEx transferMotorRight;
+    DcMotorEx transfer;
+    DcMotorEx lShoot;
     CRServo lTurret;
     CRServo rTurret;
     Servo gate;
     Servo flowerIntake;
-    AnalogInput turretAnalog;
+    AnalogInput lTurretAnalog;
+    AnalogInput rTurretAnalog;
+    Limelight3A ll;
+    DataCollection lAnalogData;
+    DataCollection rAnalogData;
     boolean blueTeam;
     private Position cameraPosition = new Position(DistanceUnit.INCH,
             0, 0, 12, 0);
@@ -88,190 +87,317 @@ public class MotorsBioBuzz {
 
 
         turretPID = new PIDFImplement();
-        turretPID.setConstants(0.013, 0, 0.0005, 0, 0.1, 0.0005);
+        turretPID.setConstants(1.433, 0, 0.0005, 0, 0.1, 0.0005);
+        followerTurretServoPID = new PIDFImplement();
+        followerTurretServoPID.setConstants(4, 0, 0,0, 0.1, 0.15);
+
+        lAnalogData = new DataCollection();
+        rAnalogData = new DataCollection();
 
         spindexStallTimer = new TimerImplement();
         spindexValueTimer = new TimerImplement();
 
-        shooter = hwMap.get(DcMotorEx.class, "shooter");
-        shooter.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, shooterPIDF);
-        //spindex = hwMap.get(DcMotorEx.class, "indexer");
+        lShoot = hwMap.get(DcMotorEx.class, "lShoot");
+        lShoot.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        rShoot = hwMap.get(DcMotorEx.class, "rShoot");
+        rShoot.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        rShoot.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, shooterPIDF);
+
         intake = hwMap.get(DcMotorEx.class, "intake");
         hood = hwMap.get(Servo.class, "hood");
-        //spindexColor = hwMap.get(ColorSensor.class, "cs");
-        transferMotorLeft = hwMap.get(DcMotorEx.class, "lTransfer");
-        transferMotorRight = hwMap.get(DcMotorEx.class, "rTransfer");
+        colorSensor = hwMap.get(ColorSensor.class, "cs");
+        transfer = hwMap.get(DcMotorEx.class, "transfer");
         lTurret = hwMap.get(CRServo.class, "lTurret");
         rTurret = hwMap.get(CRServo.class, "rTurret");
         flowerIntake = hwMap.get(Servo.class, "flowerIntake");
         gate = hwMap.get(Servo.class, "gate");
-        turretAnalog = hwMap.get(AnalogInput.class, "lTurretAnalog");
+        lTurretAnalog = hwMap.get(AnalogInput.class, "lTurretAnalog");
+        rTurretAnalog = hwMap.get(AnalogInput.class, "rTurretAnalog");
+        ll = hwMap.get(Limelight3A.class, "ll");
 
+        ll.start();
+        ll.pipelineSwitch(1);
 
-        transferMotorLeft.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
-        transferMotorLeft.setMode(DcMotor.RunMode.RUN_USING_ENCODER); // Use this encoder for the turret encoder
-        transferMotorRight.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
-        transferMotorRight.setMode(DcMotor.RunMode.RUN_USING_ENCODER); // Use this encoder for limiting
-        shooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-        shooter.setDirection(DcMotorSimple.Direction.REVERSE);
-        //spindex.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
-        //spindex.setTargetPosition(0);
-        //spindex.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        intake.setMode(DcMotor.RunMode.RUN_USING_ENCODER); //Use this encoder to manage intake velocity
+        lShoot.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+        lShoot.setMode(DcMotor.RunMode.RUN_USING_ENCODER); // Use this encoder for the turret encoder
+        transfer.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+        transfer.setMode(DcMotor.RunMode.RUN_USING_ENCODER); // Use this encoder to manage transfer velocity
+        rShoot.setMode(DcMotor.RunMode.RUN_USING_ENCODER); // Use this encoder for running shooter RPM
+        rShoot.setDirection(DcMotorSimple.Direction.REVERSE); //Reverse shooter directions, reversing both at once reverces turret encoder direction
+        lShoot.setDirection(DcMotorSimple.Direction.FORWARD);
+
         hood.setDirection(Servo.Direction.REVERSE);
 
-        transferMotorLeft.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
-        transferMotorRight.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
-        transferMotorRight.setDirection(DcMotorSimple.Direction.REVERSE);
 
         lTurret.setDirection(DcMotorSimple.Direction.REVERSE);
         rTurret.setDirection(DcMotorSimple.Direction.REVERSE);
-        //spindex.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
 
-
-        //turretRange[0] = -200;
-        //turretRange[1] = 200;
-
-        //csHSV = new float[3];
-        //csValue = new int[3];
 
         kF = getShooterPIDF()[3];
         kP = getShooterPIDF()[0];
         kI = getShooterPIDF()[1];
         kD = getShooterPIDF()[2];
     }
+    /**
+     * Flower Code
+     */
+    double flowerDownPos = 0.6;
+    boolean flowerDown;
+    double flowerUpPos = 0.15;
+    boolean flowerUp;
+    public void liftFlower() {
+        flowerIntake.setPosition(flowerUpPos);
+        flowerUp = true;
+        flowerDown = false;
+    }
+    public void lowerFlower() {
+        flowerIntake.setPosition(flowerDownPos);
+        flowerDown = true;
+        flowerUp = false;
 
+    }
+    public void toggleFlower() {
+        double lastPos = flowerIntake.getPosition();
+        if (Double.isNaN(lastPos)) {
+            //If it hasn't been given a position, lift
+            liftFlower();
+            return;
+        }
+        if (flowerIntake.getPosition() == flowerUpPos) {
+            //If its alr up, set down
+            lowerFlower();
+        }
+        if (flowerIntake.getPosition() == flowerDownPos) {
+            //If its alr down, set up
+            liftFlower();
+        }
+    }
     /**
      * Gate Code
      */
-    double gateClosedPos = 0.25;
-    double gateOpenPos = 0;
-    boolean gateOpen = false;
+    double gateClosedPos = 0.1;
+    double gateOpenPos = 0.39; //Could get good for shoot pos
+    double shootPos = 0.35;
     public void toggleGate() {
-        if (!gateOpen) {
-            //If its closed, open it
+        if (gate.getPosition() == gateClosedPos) {
             openGate();
+        } else if (gate.getPosition() == gateOpenPos) {
+            closeGate();
         } else {
             closeGate();
         }
     }
-    public void openGate() {
-        gateOpen = true;
+    public void closeGate() {
         gate.setPosition(gateClosedPos);
     }
-    public void closeGate() {
-        gateOpen = false;
-        gate.setPosition(gateOpenPos + (Math.sin(currentTime)*0.005));
+    public void openGate() {
+        gate.setPosition(gateOpenPos);
+    }
+    public void setGateShootPos() {
+        gate.setPosition(shootPos);
     }
 
     /**
-     * Transfer Code
+     * Intake and Transfer Code
      */
 
-    boolean transfer = true;
+    boolean isTransfer = true;
     boolean intaking;
 
     double transferPower;
-    double intakeRPMTransfer = 500; // RPM
+    double intakeRPM = 1000; // RPM
 
-    public void runTransfer(double runPower) {
-        transferMotorLeft.setPower(runPower);
-        transferMotorRight.setPower(runPower);
+    public void runTransfer(double power) {
+        transfer.setPower(power);
     }
 
     public void setTransferOpenLoop(double power) {
-        if (transferMotorRight.getMode() != DcMotor.RunMode.RUN_WITHOUT_ENCODER) {
-            transferMotorRight.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        //Make sure it just gets raw power, not encoder power
+        if (transfer.getMode() != DcMotor.RunMode.RUN_WITHOUT_ENCODER) {
+            transfer.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         }
-
-        transferMotorLeft.setPower(power);
-        transferMotorRight.setPower(power);
+        runTransfer(power);
     }
-
-    public void updateTransfer(double runTime) {
-        if (!transfer) {
-            setTransferOpenLoop(0);
-            return;
+    public void setTransferVelocity (double rpm) {
+        //Make sure we run using velocity not power
+        if (transfer.getMode() != DcMotor.RunMode.RUN_USING_ENCODER) {
+            transfer.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         }
-        if (oscillateTransfer) {
-            transferPower = Math.sin(runTime * 1.5) + 0.25;
-            setTransferOpenLoop(transferPower);
-            return;
+        double ticksPerSecond = rpm * 145.1 / 60.0;
+        transfer.setVelocity(ticksPerSecond);
+    }
+    public void setIntakePower (double power) {
+        //Make sure it just gets raw power, not encoder power
+        if (intake.getMode() != DcMotor.RunMode.RUN_WITHOUT_ENCODER) {
+            intake.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         }
-        if (intaking) {
-            // Only the right transfer motor uses an encoder.
-            if (transferMotorRight.getMode() != DcMotor.RunMode.RUN_USING_ENCODER) {
-                transferMotorRight.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-            }
-
-            // intakeRPMTransfer is RPM; setVelocity expects ticks/sec.
-            double ticksPerSecond = intakeRPMTransfer * 28.0 / 60.0;
-
-            transferMotorRight.setVelocity(ticksPerSecond);
-            transferMotorLeft.setPower(transferMotorRight.getPower()); // or 1.0 if you want fixed full power
+        intake.setPower(power);
+    }
+    public void setIntakeVelocity (double rpm) {
+        //Make sure we run using velocity not power
+        if (intake.getMode() != DcMotor.RunMode.RUN_USING_ENCODER) {
+            intake.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        }
+        double ticksPerSecond = rpm * 145.1 / 60.0;
+        transfer.setVelocity(ticksPerSecond);
+    }
+    double intakePower;
+    public void runIntake(double intakePower) {
+        //Pulling balls in, intaking
+        if (intakePower != 0) {
+            intaking = true;
         } else {
-            setTransferOpenLoop(transferPower);
+            setTransferVelocity(0);
+            setIntakeVelocity(0);
+            intaking = false;
+        }
+        this.intakePower = intakePower;
+    }
+    boolean overPossession;
+    public void toggleOverPossession() {
+        overPossession = !overPossession;
+    }
+    double overPossesTransferRPM = 250;
+    double overPossesIntakeRPM = -250;
+    public void updateIntakeTransfer() {
+        if (!isTransfer) {
+            setTransferOpenLoop(0);
+            setIntakePower(0);
+            return;
+        }
+        if (overPossession) {
+            //If overposess, keep balls in transfer, throw balls in intake
+            closeGate();
+            setTransferVelocity(overPossesTransferRPM);
+            setIntakeVelocity(overPossesIntakeRPM);
+        } else if (shoot) {
+            //If shooting, open the gate, run the transfer at full and intake at full, but if needed can reverse intake to not intake more balls ig
+            openGate();
+            setIntakePower(Math.min(1, Math.max(-1, intakePower*2 + 1)));
+            setTransferOpenLoop(1);
+        }
+        else if (intaking) {
+            //closeGate();
+            setTransferVelocity(intakeRPM * intakePower);
+            setIntakeVelocity(intakeRPM * intakePower);
         }
     }
+    boolean shoot;
 
-    boolean oscillateTransfer;
-
-    public void toggleOscillateTransfer() {
-        oscillateTransfer = !oscillateTransfer;
-    }
-
-    public void oscillateTransfer() {
-        oscillateTransfer = true;
-    }
-
-    public void powerTransfer(double power) {
-        oscillateTransfer = false;
-        transferPower = power;
-    }
-
-    public void changeTransferPower(double change) {
-        transferPower = change;
-    }
-
-    public void runShooterRPM(double RPM) {
-        shooter.setVelocity(RPM * ((double) 28 / 60));
-    }
 
     /**
      * Turret Code
      */
+    final double lAnalogMax = 3.307;
+    final double lAnalogMin = 0.035;
+    final double lAnalogMid = (lAnalogMax + lAnalogMin)/2;
+    final double lAnalogSpread = lAnalogMax - lAnalogMin;
+    final double rAnalogMax = 3.305;
+    final double rAnalogMin = 0.033;
+    final double rAnalogMid = (rAnalogMax + rAnalogMin)/2;
+    final double rAnalogSpread = rAnalogMax - rAnalogMin;
+    double lAnalog0Offset = lAnalogMid;
+    double rAnalog0Offset = rAnalogMid;
+    double leftTurretDeg;
+    double rightTurretDeg;
+    public void zeroTurretPot() {
+        lAnalog0Offset = lTurretAnalog.getVoltage();
+        rAnalog0Offset = rTurretAnalog.getVoltage();
+    }
+    public double getLeftTurretPotDeg() {
+        double unscaledAdjustedAnalog = lTurretAnalog.getVoltage() - lAnalog0Offset;
+        double normalizedAdjustedAnalog = (unscaledAdjustedAnalog/lAnalogSpread);
+        leftTurretDeg = normalizedAdjustedAnalog * 360;
+        lAnalogData.addDataPoint(leftTurretDeg, currentTime, true);
+        return lAnalogData.getLatestPoint();
+    }
+
+    public double getRightTurretPotDeg() {
+        double unscaledAdjustedAnalog = rTurretAnalog.getVoltage() - rAnalog0Offset;
+        double normalizedAdjustedAnalog = (unscaledAdjustedAnalog/rAnalogSpread);
+        rightTurretDeg = normalizedAdjustedAnalog * 360;
+        rAnalogData.addDataPoint(rightTurretDeg, currentTime, true);
+        return rAnalogData.getLatestPoint();
+    }
+    boolean offsetBacklash;
+    double backlashOffsetDeg = 6;
+    double backlashOffsetError;
+    double backlashDifference;
+    public void runOffsetTurret(double power) {
+        //Right turret master left turret follower
+        backlashDifference = (getRightTurretPotDeg() - getLeftTurretPotDeg());
+        backlashOffsetError = (backlashOffsetDeg - backlashDifference)/360;
+        double backlashOffsetPower = Math.min(0.25, Math.max(-0.25, followerTurretServoPID.PIDFOutPut(backlashOffsetError, deltaTime)));
+        lTurret.setPower(power - backlashOffsetPower);
+        rTurret.setPower(power + backlashOffsetPower);
+    }
+
     double servoPos;
     double analogMin = 0.026;
     double analogMax = 3.31;
     double analogMid = (analogMax + analogMin)/2;
     boolean startedRangeFind = true;
-    double findPower = 0.1;
+    double findPower = 0.08;
     boolean findRange;
     boolean findValues;
     boolean findMid;
     public void toggleFindMid() {
         findMid = !findMid;
     }
-    public void findValueRange(boolean run) {
-        findRange = true;
+    public void findValueRange(
+            boolean run,
+            boolean findMid,
+            AnalogInput analog,
+            CRServo servo,
+            RangeFinder range
+    ) {
+        double v = analog.getVoltage();
+
         if (run) {
-            if (startedRangeFind) {
-                analogMin = turretAnalog.getVoltage();
-                analogMax = turretAnalog.getVoltage();
-                startedRangeFind = false;
+
+            // Initialize calibration
+            if (!range.finding) {
+                range.analogMin = v;
+                range.analogMax = v;
+                range.finding = true;
+                range.calibrated = false;
             }
+
+            // Track actual voltage range
+            range.analogMin = Math.min(range.analogMin, v);
+            range.analogMax = Math.max(range.analogMax, v);
+
+            // Rotate servo
             double p = Math.max(-1.0, Math.min(1.0, findPower));
-            lTurret.setPower(p);
-            rTurret.setPower(p);
-            double v = turretAnalog.getVoltage();
-            if (v < analogMin) analogMin = v;
-            if (v > analogMax) analogMax = v;
+            servo.setPower(p);
+
         } else {
-            startedRangeFind = true;
-            if (findMid) {
-                analogMid = (analogMax + analogMin) / 2;
-                turretError = analogMid - turretAnalog.getVoltage();
+
+            // Stop calibration
+            if (range.finding) {
+                range.finding = false;
+                range.calibrated = true;
+
+                range.analogMid =
+                        (range.analogMax + range.analogMin) / 2.0;
+            }
+
+            // Move to calibrated midpoint
+            if (findMid && range.calibrated) {
+
+                double error = range.analogMid - v;
+
                 double dt = deltaTime > 1e-6 ? deltaTime : 0.02;
-                runTurret(turretPID.PIDFOutPut(turretError, dt));
+
+                double output = turretPID.PIDFOutPut(error, dt);
+
+                output = Math.max(-1.0, Math.min(1.0, output));
+
+                servo.setPower(output);
+
+            } else {
+                servo.setPower(0);
             }
         }
     }
@@ -279,6 +405,10 @@ public class MotorsBioBuzz {
     double turretGearing = 0.3333;
     final double upperTurretLimit = 180;
     final double lowerTurretLimit = -180;
+    boolean runMid;
+    public void runTurretMiddle() {
+        runMid = true;
+    }
     public void runTurret(double power) {
         if (Double.isNaN(power) || Double.isInfinite(power)) power = 0;
 
@@ -294,11 +424,26 @@ public class MotorsBioBuzz {
     double feedForwardConstant = 0.00133;
     double manualTurret;
     boolean useTurretFeedForward = true;
+    double lErrorDeg;
+    double rErrorDeg;
     public void updateTurret(double angularRate) {
         computeTurretHeading();
         feedForward = angularRate;
-        if (!findRange) {
+        if (!runMid && !offsetBacklash) {
             aimTurret();
+        } else if (runMid && !offsetBacklash){
+            double lError = lAnalogMid - lTurretAnalog.getVoltage();
+            double rError = rAnalogMid - rTurretAnalog.getVoltage();
+            lTurret.setPower(turretPID.PIDFOutPut(lError, deltaTime));
+            rTurret.setPower(turretPID.PIDFOutPut(rError, deltaTime));
+            lErrorDeg = lError/lAnalogMax * 360;
+            rErrorDeg = rError/rAnalogMid * 360;
+            /*
+            if (Math.abs(lErrorDeg) <= 0.6 && Math.abs(rErrorDeg) <= 0.6) {
+                runMid = false;
+            }
+
+             */
         }
 
     }
@@ -306,7 +451,7 @@ public class MotorsBioBuzz {
         manualTurret = power;
     }
     public void computeTurretHeading () {
-        turretPos = transferMotorLeft.getCurrentPosition() * turretGearing / 8192 * 360;
+        turretPos = lShoot.getCurrentPosition() * turretGearing / 8192 * 360;
     }
     double ff;
     public void aimTurret() {
@@ -315,7 +460,6 @@ public class MotorsBioBuzz {
             manualTurret = 0;
         } else {
             turretError = 0;
-            manualTurret = 0;
         }
         ff = useTurretFeedForward ? feedForward * feedForwardConstant : 0;
         double dt = deltaTime > 1e-6 ? deltaTime : 0.02;
@@ -323,6 +467,109 @@ public class MotorsBioBuzz {
     }
     public void updateFeedForward () {
 
+    }
+
+    /**
+     *
+     * LimeLight Code
+     *
+     */
+    private List<BallData> balls = new ArrayList<>();
+
+    private BallData largestBall = null;
+    public BallData lowestBall = null;
+
+    private int ballCount = 0;
+    private double totalArea = 0;
+
+
+    // Call every loop
+    public void updateBallDetections() {
+        // Clear previous frame
+        balls.clear();
+        largestBall = null;
+
+        ballCount = 0;
+        totalArea = 0;
+
+        LLResult result = ll.getLatestResult();
+
+        if (result == null) {
+            return;
+        }
+
+
+        int id = 0;
+
+        List<LLResultTypes.DetectorResult> detections =
+                result.getDetectorResults();
+
+        if (detections == null) return;
+
+        // Collect every detected ball
+        for (LLResultTypes.DetectorResult detector :
+                result.getDetectorResults()) {
+
+            double x = detector.getTargetXDegrees();
+            double y = detector.getTargetYDegrees();
+            double area = detector.getTargetArea();
+
+            BallData ball = new BallData(x, y, area, id++);
+
+            balls.add(ball);
+
+            totalArea += area;
+
+            // Find largest detection
+            if (largestBall == null ||
+                    ball.area > largestBall.area) {
+
+                largestBall = ball;
+            }
+            if (lowestBall == null ||
+                    ball.y < lowestBall.y) {
+
+                lowestBall = ball;
+            }
+        }
+
+        ballCount = balls.size();
+    }
+
+    public List<BallData> getBalls() {
+        return new ArrayList<>(balls);
+    }
+
+    public int getBallCount() {
+        return ballCount;
+    }
+
+    public double getTotalBallArea() {
+        return totalArea;
+    }
+
+    public BallData getLargestBall() {
+        return largestBall;
+    }
+
+    public boolean hasBalls() {
+        return !balls.isEmpty();
+    }
+
+    public double getLargestBallX() {
+        return largestBall != null ? largestBall.x : 0;
+    }
+
+    public double getLargestBallY() {
+        return largestBall != null ? largestBall.y : 0;
+    }
+
+    public double getLargestBallArea() {
+        return largestBall != null ? largestBall.area : 0;
+    }
+    //Get the lowest ball for flower intaking
+    public BallData getLowestBall() {
+        return lowestBall;
     }
 
     /**
@@ -374,7 +621,7 @@ public class MotorsBioBuzz {
                     aprilPos[0] = cluster.ftcPose.bearing;
                     aprilPos[1] = cluster.ftcPose.range;
 
-                    // 1. Camera mounting angle (36 degrees tilted UP from horizontal)
+                    // 1. Camera mounting angle (30 degrees tilted UP from horizontal)
                     double pitchRad = Math.toRadians(30);
 
                     double xCam = cluster.ftcPose.x; // Left/right offset from camera
@@ -470,6 +717,10 @@ public class MotorsBioBuzz {
     /**
      * Shooter Code
      */
+    public void runShooterRPM(double RPM) {
+        rShoot.setVelocity(RPM * ((double) 28 / 60));
+        lShoot.setPower(rShoot.getPower());
+    }
     double initLaunchVel;
     double shooterRpm;
     double verticalShootingOffset = 0.25;
@@ -483,7 +734,7 @@ public class MotorsBioBuzz {
         kD += dKD;
         kF += dKF;
         shooterPIDF = new PIDFCoefficients(kP, kI, kD, kF);
-        shooter.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, shooterPIDF);
+        rShoot.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, shooterPIDF);
     }
     public double[] getShooterPIDF () {
         return new double[] {shooterPIDF.p, shooterPIDF.i, shooterPIDF.d, shooterPIDF.f};
@@ -675,22 +926,8 @@ public class MotorsBioBuzz {
     }
 
     double g = 9.81;
-    double angle;
-    public void updateLaunchAngle(double xDist, double yDist) {
-        shooterRpm = shooter.getVelocity() * 2.143;
-        initLaunchVel = 0.003768 * shooterRpm;
-
-        double sqrtContents = (initLaunchVel*initLaunchVel*initLaunchVel*initLaunchVel) - (g * g * xDist * xDist) + (2 * yDist * initLaunchVel * initLaunchVel);
-        double numerator = (initLaunchVel*initLaunchVel) - Math.sqrt(sqrtContents);
-        double denominator = g * xDist;
-        double quotient = numerator/denominator;
-
-        angle = Math.atan(quotient);
-
-        setHoodAngle(angle);
-    }
     public double getShooterRPM() {
-        return (shooter.getVelocity() * 60/28);
+        return (rShoot.getVelocity() * 60/28);
     }
     double maxHeight;
 
@@ -819,8 +1056,9 @@ public class MotorsBioBuzz {
 
     public void update(double currentTime, double angularRate) {
         updateDeltaTime(currentTime);
-        updateTransfer(currentTime);
+        updateIntakeTransfer();
         updateTurret(angularRate);
+        updateBallDetections();
         //updateSpindex();
         //updateShooterVel();
         //updateTurretPower();

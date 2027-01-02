@@ -5,6 +5,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
+import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.teamcode.teamcode.CSVLogger;
 import org.firstinspires.ftc.teamcode.teamcode.TimerImplement;
 
@@ -92,7 +93,7 @@ public class DiffyCenterRotationCalibration extends OpMode {
         if (gamepad1.dpadDownWasPressed()) {
             rotationTime -= 1;
         }
-
+        /*
         if (gamepad2.dpadUpWasPressed()) {
             swerve.leftPodOffsets[0] += 0.01;
             swerve.rightPodOffsets[0] += 0.01;
@@ -113,6 +114,7 @@ public class DiffyCenterRotationCalibration extends OpMode {
             swerve.rightPodOffsets[1] += 0.01;
             swerve.changePPOOffsets(10, 0);
         }
+         */
 
 
 
@@ -123,8 +125,8 @@ public class DiffyCenterRotationCalibration extends OpMode {
         telemetryM.addData("Heading is", swerve.robotPos[2]);
         telemetryM.addData("Y Offset is", swerve.leftPodOffsets[0]);
         telemetryM.addData("X Offset is", swerve.leftPodOffsets[1]);
-        telemetryM.addData("PPOX is", swerve.ppoX);
-        telemetryM.addData("PPOY is", swerve.ppoY);
+        telemetryM.addData("PPOX is", swerve.ppo.getXOffset(DistanceUnit.MM));
+        telemetryM.addData("PPOY is", swerve.ppo.getYOffset(DistanceUnit.MM));
         telemetry.addData("Rotate Vel is", rotateVel);
         telemetry.addData("Rotate time is", rotationTime);
 

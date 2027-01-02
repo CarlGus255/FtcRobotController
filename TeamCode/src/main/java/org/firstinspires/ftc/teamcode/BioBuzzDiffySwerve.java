@@ -36,7 +36,7 @@ public class BioBuzzDiffySwerve {
 
         ltm.setDirection(DcMotorSimple.Direction.FORWARD);
         lbm.setDirection(DcMotorSimple.Direction.FORWARD);
-        rtm.setDirection(DcMotorSimple.Direction.FORWARD);
+        rtm.setDirection(DcMotorSimple.Direction.REVERSE);
         rbm.setDirection(DcMotorSimple.Direction.FORWARD);
 
         ltm.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
